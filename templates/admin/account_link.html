@@ -50,6 +50,12 @@
       <h2>Proposals</h2>
       <div id="count" class="rfq-muted">Loading…</div>
     </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0">
+      <label class="rfq-muted" for="vert">Vertical</label>
+      <select id="vert" onchange="OFFSET=0;load(this.value)"></select>
+      <button class="btn btn-ghost btn-sm" id="prev" onclick="page(-1)">‹ Newer</button>
+      <button class="btn btn-ghost btn-sm" id="next" onclick="page(1)">Older ›</button>
+    </div>
     <div id="rows"></div>
   </section>
 </div>
@@ -61,14 +67,24 @@ const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-async function load(){
+/* CRM-MAIL-FIX-27NOV Part 10: a vertical filter (opening on the
+   head's own vertical), counts per vertical, newest first, paged. */
+const SIZE = 60;
+let OFFSET = 0, VERT = null, TOTAL = 0;
+function page(step){
+  OFFSET = Math.max(0, OFFSET + step * SIZE);
+  load(VERT);
+}
+async function load(vertical){
   const box = document.getElementById('rows');
   const count = document.getElementById('count');
   box.innerHTML = '';
   count.textContent = 'Loading…';
   let body = {};
+  const q = '?limit=' + SIZE + '&offset=' + OFFSET
+    + (vertical == null ? '' : '&vertical=' + encodeURIComponent(vertical));
   try {
-    const r = await fetch(u('/api/admin/account-link?limit=60'),
+    const r = await fetch(u('/api/admin/account-link' + q),
                           {credentials: 'same-origin'});
     body = await r.json();
   } catch (err) {
@@ -80,9 +96,21 @@ async function load(){
     return;
   }
   const rows = body.rows || [];
+  VERT = body.vertical || '';
+  TOTAL = body.total || 0;
+  const counts = body.counts || {};
+  const all = Object.values(counts).reduce((a, b) => a + b, 0);
+  document.getElementById('vert').innerHTML =
+    `<option value="">All verticals (${all})</option>` +
+    Object.keys(counts).sort().map(v =>
+      `<option value="${esc(v)}" ${v === VERT ? 'selected' : ''}>`
+      + `${esc(v)} (${counts[v]})</option>`).join('');
+  document.getElementById('prev').disabled = OFFSET <= 0;
+  document.getElementById('next').disabled = OFFSET + SIZE >= TOTAL;
   count.textContent = rows.length
-    ? rows.length + ' lead(s) waiting — ' + body.note
-    : 'Nothing waiting: every open lead is on an account.';
+    ? `${OFFSET + 1}–${OFFSET + rows.length} of ${TOTAL} lead(s) waiting — `
+      + body.note
+    : 'Nothing waiting here: every open lead is on an account.';
   box.innerHTML = rows.map(render).join('');
 }
 
@@ -108,7 +136,7 @@ function render(r){
         <div class="rfq-muted">${esc(r.sender)}</div>
         <div class="rfq-muted">${esc(r.subject)}</div>
         <div class="rfq-muted">${esc(r.stage)} ·
-          ${esc(r.owner) || 'unowned'} · ${esc(r.vertical)} ·
+          ${esc(r.owner_name || r.owner) || 'unowned'} · ${esc(r.vertical)} ·
           ${esc(r.created)}</div>
       </td>
       <td style="vertical-align:top;padding:6px 10px">
@@ -154,7 +182,7 @@ async function post(path, payload, leadId){
 async function accept(leadId, accountId){
   const body = await post('/api/admin/account-link/accept',
                           {lead_id: leadId, account_id: accountId}, leadId);
-  if (body && body.ok) load();
+  if (body && body.ok) load(VERT);
 }
 
 async function reject(leadId, accountId){
@@ -164,7 +192,7 @@ async function reject(leadId, accountId){
   const body = await post('/api/admin/account-link/reject',
                           {lead_id: leadId, account_id: accountId,
                            why: why}, leadId);
-  if (body && body.ok) load();
+  if (body && body.ok) load(VERT);
 }
 
 load();

@@ -102,7 +102,7 @@ def _rule(n=70):
 
 
 # ── the population ────────────────────────────────────────
-def stuck_leads(limit=None):
+def stuck_leads(limit=None, newest_first=False):
     """Open leads the account rule refuses: no account, or a placeholder.
 
     The same two reasons `account_gate.reason_for` names, asked of the
@@ -149,7 +149,7 @@ def stuck_leads(limit=None):
                     Lead.merged_into_id.is_(None),
                     Lead.stage.in_(sales_rules.open_stages()),
                     or_(*could_be))
-            .order_by(Lead.id.asc()))
+            .order_by(Lead.id.desc() if newest_first else Lead.id.asc()))
     out = []
     for lead in rows.yield_per(200):
         code, why = account_gate.reason_for(lead)
@@ -196,7 +196,38 @@ def propose(lead):
             'rule': rows[0].get('rule') or 'suggested'}
     if best['account'] is None:
         return NONE, None, []
+    # CRM-MAIL-FIX-27NOV Part 10.4: "Marwah Logistics" was proposed as
+    # "PANDA LOGISTICS" because the two share "Logistics". A possible
+    # match must share a word that says who the company is.
+    if not shares_a_real_word(name or sender, best['account'].name or ''):
+        return NONE, None, []
     return POSSIBLE, best, rows[1:]
+
+
+#: Words that say what a company does, not which company it is.
+GENERIC_WORDS = {
+    'logistics', 'logistic', 'shipping', 'india', 'indian', 'pvt', 'private',
+    'ltd', 'limited', 'llp', 'llc', 'inc', 'co', 'company', 'corp',
+    'corporation', 'group', 'the', 'and', 'of', 'international',
+    'industries', 'industry', 'services', 'service', 'solutions',
+    'global', 'enterprises', 'engineering', 'engineers', 'projects',
+    'project', 'transport', 'transports', 'freight', 'cargo', 'lines',
+    'line', 'agency', 'agencies', 'trading', 'gmbh', 'ag', 'sa', 'bv',
+    'plc', 'pte', 'technologies', 'technology', 'systems', 'energy',
+    'power', 'infra', 'infrastructure', 'movers', 'carriers', 'unknown',
+    'review', 'new', 'lead', 'to', 'com', 'in', 'www', 'mail', 'gmail',
+}
+
+
+def _words(text):
+    import re
+    return {w for w in re.findall(r'[a-z0-9]+', (text or '').lower())
+            if len(w) > 2 and w not in GENERIC_WORDS}
+
+
+def shares_a_real_word(left, right):
+    """Do two names share a distinctive word (not "Logistics")?"""
+    return bool(_words(left) & _words(right))
 
 
 def _vertical_of(lead):

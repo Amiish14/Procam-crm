@@ -120,43 +120,40 @@ def _rejected_pairs():
     return out
 
 
-def proposals(limit=PAGE):
+def proposals(limit=PAGE, *, vertical='', offset=0, with_counts=False):
     """[{lead, account, confidence, rule}] for the screen.
 
-    CRM-UAT-01 item 4. This took 20–30 seconds on live. The work is
-    `script.propose(lead)`, once per lead, and each of those read the
-    whole account master four times over and normalised every name it
-    read. Two changes, neither of which alters a single proposal:
+    CRM-UAT-01 item 4 made this fast by asking the matcher only about
+    one page. CRM-MAIL-FIX-27NOV Part 10 keeps that, and changes WHICH
+    page: every stuck lead (no account, or a placeholder), newest
+    first, narrowed by vertical, paged -- so the head of Installation
+    sees Installation's rows, and a lead from this week is not behind
+    sixty Unknown rows from September. Owners come back by name.
 
-      * `account_match.snapshot()` holds the master still for the
-        page, so it is read and normalised once instead of sixty
-        times;
-      * `stuck_leads(limit)` narrows in SQL and stops walking once
-        the page is full, instead of asking the gate about every open
-        lead and discarding all but sixty.
-
-    A person who links an account in another tab sees it on the next
-    load, which is what they saw before: the page was always a
-    snapshot, it just took half a minute to take.
+    The matcher (`propose`) still runs only for the rows on the page.
     """
     from app.access import scope as sc_mod
-    from app.services import account_match
+    from app.services import account_match, rfq_board
 
     script = _script()
-    sc = sc_mod.current()
     refused = _rejected_pairs()
+    stuck = [(lead, code, why) for lead, code, why
+             in script.stuck_leads(newest_first=True)
+             if sc_mod.may_view(lead)]
+    counts = {}
+    for lead, _c, _w in stuck:
+        v = script._vertical_of(lead)
+        counts[v] = counts.get(v, 0) + 1
+    if vertical:
+        stuck = [t for t in stuck if script._vertical_of(t[0]) == vertical]
+    total = len(stuck)
+    page = stuck[offset:offset + limit]
     rows = []
-    # `limit` leads are kept, so asking for more than that many stuck
-    # leads is work nobody reads. A margin, because `may_view` can
-    # drop some of them.
     with account_match.snapshot():
-        for lead, code, why in script.stuck_leads(limit=max(limit * 3, 60)):
-            if not sc_mod.may_view(lead):
-                continue
+        for lead, code, why in page:
             confidence, best, others = script.propose(lead)
             account_id = best['account'].id if best else 0
             if best and (lead.id, account_id) in refused:
-                # Offer the next candidate instead of the refused one.
                 others = [r for r in others
                           if (lead.id, r['account_id']) not in refused]
                 if others:
@@ -168,6 +165,7 @@ def proposals(limit=PAGE):
                     others = others[1:]
                 else:
                     best, confidence = None, script.NONE
+            owner = lead.assigned_to or ''
             rows.append({
                 'lead_id': lead.id,
                 'company': (lead.company or '')[:70],
@@ -177,7 +175,8 @@ def proposals(limit=PAGE):
                 'subject': (lead.original_email_subject
                             or lead.forwarded_subject or '')[:90],
                 'stage': lead.stage or '',
-                'owner': lead.assigned_to or '',
+                'owner': owner,
+                'owner_name': (rfq_board.name_of(owner) if owner else '') or owner,
                 'vertical': script._vertical_of(lead),
                 'created': str(lead.created_at or '')[:10],
                 'confidence': confidence,
@@ -188,12 +187,25 @@ def proposals(limit=PAGE):
                             'name': r.get('name') or '',
                             'rule': r.get('rule') or ''} for r in others[:4]],
             })
-            if len(rows) >= limit:
-                break
-    order = {script.CERTAIN: 0, script.LIKELY: 1,
-             script.POSSIBLE: 2, script.NONE: 3}
-    rows.sort(key=lambda r: (order.get(r['confidence'], 9), r['lead_id']))
+    if with_counts:
+        return rows, total, counts
     return rows
+
+
+def _my_vertical():
+    """The vertical this person heads, or ''."""
+    try:
+        from app.models.email_admin import VerticalHead
+        row = (VerticalHead.query
+               .filter(db_or_head(VerticalHead, _me())).first())
+        return row.vertical if row else ''
+    except Exception:                                     # noqa: BLE001
+        return ''
+
+
+def db_or_head(model, code):
+    from app import db
+    return db.or_(model.head_emp_code == code, model.deputy_emp_code == code)
 
 
 @bp.route('/admin/account-link')
@@ -206,8 +218,16 @@ def page():
 @_link_admin
 def api_proposals():
     limit = request.args.get('limit', type=int) or PAGE
-    rows = proposals(limit=min(max(limit, 1), 200))
-    return jsonify(ok=True, rows=rows, count=len(rows),
+    offset = max(request.args.get('offset', type=int) or 0, 0)
+    vertical = request.args.get('vertical')
+    if vertical is None:
+        vertical = _my_vertical()
+    rows, total, counts = proposals(limit=min(max(limit, 1), 200),
+                                    vertical=(vertical or '').strip(),
+                                    offset=offset, with_counts=True)
+    return jsonify(ok=True, rows=rows, count=len(rows), total=total,
+                   offset=offset, vertical=vertical or '',
+                   counts=counts,
                    note=('The strongest proposals first. "certain" is a '
                          'domain, a GSTIN or a sender somebody already '
                          'mapped; "likely" is an exact name and nothing '

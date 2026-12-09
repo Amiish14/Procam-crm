@@ -499,7 +499,10 @@ def test_the_screen_takes_a_snapshot_and_asks_for_one_page():
     source = open(os.path.join(_ROOT, 'app', 'account_link',
                                'routes.py')).read()
     assert 'with account_match.snapshot():' in source
-    assert 'script.stuck_leads(limit=' in source
+    # Part 10 (27 Nov): every stuck lead is listed and counted, but the
+    # matcher -- the expensive part -- still runs for one page only.
+    assert 'page = stuck[offset:offset + limit]' in source
+    assert 'for lead, code, why in page:' in source
 
 
 def test_the_stuck_lead_query_cannot_hide_a_stuck_lead():
