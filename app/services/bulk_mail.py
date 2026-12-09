@@ -83,11 +83,16 @@ INTENT_PATTERNS = (
     r'\binq(?:uiry)?\.?\s*ref', r'\bindication\s+request',
     r'\brates?\s+(?:required|requirement)', r'\brequire\s+rates?\b',
     r'\brate\s+required\b', r'\bmust\s+win\b',
-    r'\btransportation\s+of\b', r'\bfreight\b', r'\bpre-?survey\b',
+    r'\btransportation\s+of\b', r'\bpre-?survey\b',
+    # "freight" alone is every carrier's newsletter ("Competitive Freight
+    # Rates for Your Next Shipment"); a mode in front of it is a job.
+    r'\b(?:ocean|sea|air)[\s-]*freight\b',
     r'\b\d+\s*(?:mva|mvar|kva)\b', r'\btransformers?\b',
     r'\b\d+\s*x\s*(?:20|40)\s*(?:\'|ft|dv|hc|hq|gp|ot|fr)?',
     r'\b(?:20|40)\s*(?:dv|hc|ot|fr|rf)\b', r'\bcntrs?\b',
-    r'\bcontainers?\b',
+    # portal invitations (Jindal "RFQ_CHA_...", AM/NS "Project Invitation")
+    r'rfq[_\-]', r'\bproject\s+invitation\b',
+    r'\binvited\s+you\s+to\s+participate\b',
     r'\b(?:fca|fob|cif|cfr|dap|ddp|exw|cpt|cip|fas)\b',
 )
 
@@ -221,14 +226,15 @@ def classify(msg, body_text='', *, sender=None):
     # one of our own mailboxes the headers decide nothing: the question
     # is asked of the ORIGINAL sender quoted in the body. Mail between
     # our own people is internal, never promotional.
+    # Measured on 9 Dec over 996 such skips: 62 were real enquiries,
+    # the rest newsletters and offers. So the forward's header still
+    # counts, and an enquiry signal (widened below) always wins over it.
+    evidence = header_evidence(msg)
     if ours(address):
         first = original_sender(body_text)
         if not first or ours(first):
             return False, ''
         address = first
-        evidence = ''
-    else:
-        evidence = header_evidence(msg)
     if not evidence and known_bulk_sender(address):
         evidence = 'a sender already marked as sending circulars'
     if not evidence and marketing_sender(address):

@@ -25,10 +25,11 @@ def test_a_forwarded_rfq_is_replayed():
         assert v == 'REPLAY'
 
 
-def test_anything_our_mailbox_forwarded_is_replayed():
+def test_a_forwarded_newsletter_is_not_replayed():
     with flask_app.app_context():
-        v, _ = replay.verdict(_row('FW: catch up', 'procamadmin@procamgroup.in'))
-        assert v == 'REPLAY'
+        v, _ = replay.verdict(_row('FW: How Should You Buy Freight in 2027?',
+                                   'procamadmin@procamgroup.in'))
+        assert v == 'STAYS'
 
 
 def test_a_real_newsletter_stays():

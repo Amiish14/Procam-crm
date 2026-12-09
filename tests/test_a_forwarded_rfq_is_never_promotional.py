@@ -20,6 +20,8 @@ LOST = [
     'FW: Pre-Survey : 129645/101074 : Ocean freight: NSA to Laem Chabang',
     'FW: SIEA IM SEA IN DOH Mesaieed Refinery - Last Lot 7X40OT & 1X40HC',
     'FW: Incoming rate required of Plates_Chhajed Steel, Mumbai to RENUKA',
+    'FW: Jindal Stainless has invited you to participate in an event: RFQ_CHA',
+    'FW: RFX-55831 | Project Invitation from ArcelorMittal Nippon Steel',
 ]
 
 
@@ -32,13 +34,14 @@ def test_a_forwarded_rfq_is_kept(subject):
         assert promo is False, subject
 
 
-def test_the_forwards_own_header_decides_nothing():
-    """No RFQ words at all, but forwarded by us from a customer: the
-    forward's Auto-Submitted header must not make it promotional."""
+def test_a_forwarded_offer_without_enquiry_words_stays_promotional():
+    """Measured 9 Dec: of 996 forwards skipped as promotional, 62 were
+    enquiries. Without enquiry words the forward's header still counts."""
     with flask_app.app_context():
-        body = 'From: ravi@customer.example\nCall me tomorrow.'
-        msg = _bulk_msg('FW: catch up', body, sender=ADMIN, headers=FWD)
-        assert bulk_mail.classify(msg, body)[0] is False
+        body = 'From: sales@carrier.example\nSee our new sailings this month.'
+        msg = _bulk_msg('FW: Competitive Freight Rates for Your Next Shipment',
+                        body, sender=ADMIN, headers=FWD)
+        assert bulk_mail.classify(msg, body)[0] is True
 
 
 def test_internal_ops_mail_is_not_promotional():

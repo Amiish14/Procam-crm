@@ -10,12 +10,13 @@ and more were dropped with no lead. The rule is fixed in
     .venv/bin/python scripts/2026_11_27_replay_skipped_promotional.py --since 2026-11-01 --check
     .venv/bin/python scripts/2026_11_27_replay_skipped_promotional.py --since 2026-11-01 --check --csv
     .venv/bin/python scripts/2026_11_27_replay_skipped_promotional.py --apply --ids 101,102,105 --actor <EMP>
+    .venv/bin/python scripts/2026_11_27_replay_skipped_promotional.py --since 2026-11-01 --apply --all-replay --actor <EMP>
 
 --check lists every ingest row skipped as promotional since the date,
 with what it would get now:
 
-    REPLAY   forwarded by one of our mailboxes, or reads as an enquiry
-             -- the new rule keeps it, so a replay makes or joins a lead
+    REPLAY   reads as an enquiry -- the new rule keeps it, so a replay
+             makes or joins a lead
     STAYS    still a newsletter / circular under the new rule
 
 --csv also writes data/replay_promotional_<date>.csv (id, received,
@@ -51,10 +52,7 @@ def verdict(row):
     intent = bulk_mail.enquiry_intent(row.subject or '', '')
     if intent:
         return 'REPLAY', f'reads as an enquiry ({intent})'
-    if bulk_mail.ours(sender) or (row.forwarded_by_emp or '').strip():
-        return 'REPLAY', ('forwarded by our own mailbox -- the header was '
-                          "the forward's, not the sender's")
-    return 'STAYS', 'external bulk sender, no enquiry words'
+    return 'STAYS', 'no enquiry words (newsletter, offer or notice)'
 
 
 def rows_since(since):
@@ -86,6 +84,8 @@ def main(argv=None):
     ask.add_argument('--csv', action='store_true')
     ask.add_argument('--apply', action='store_true')
     ask.add_argument('--ids', default='')
+    ask.add_argument('--all-replay', action='store_true',
+                     help='with --apply: every REPLAY row since --since')
     ask.add_argument('--actor', default='')
     args = ask.parse_args(argv)
 
@@ -95,6 +95,10 @@ def main(argv=None):
                 print('REFUSED: say --actor <employee code>.')
                 return 1
             ids = [int(x) for x in args.ids.split(',') if x.strip().isdigit()]
+            if args.all_replay:
+                since = datetime.strptime(args.since, '%Y-%m-%d')
+                ids = [r.id for r in rows_since(since)
+                       if verdict(r)[0] == 'REPLAY']
             if not ids:
                 print('REFUSED: say --ids <ingest row ids from the --check list>.')
                 return 1
