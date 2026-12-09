@@ -1,7 +1,7 @@
 """A forward the CRM had already filed says "already on lead", not an error.
 
     "[CRM #12982] Not turned into a lead ... Why: B_existing_lead_comm:
-     already classified"  -- "Anurag is facing this error"  --- 9 Dec
+     already classified"  -- reported as an error, 9 Dec
 """
 from tests.test_mail_visibility import (  # noqa: F401
     world, _row, SANJEEV, EmailOutbox)

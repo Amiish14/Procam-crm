@@ -42,12 +42,12 @@ EXPLAIN = {
 def kind_of(row):
     """The outcome as the forwarder should hear it.
 
-    Anurag, 9 Dec (#12982 Siemens Energy): the same mail reached the CRM
-    twice -- once on its own, once forwarded by him. The first copy was
-    filed on #12982; the forward was skipped as "already classified"
+    9 Dec (a Siemens Energy lead): the same mail reached the CRM
+    twice -- once on its own, once forwarded by a colleague. The first copy was
+    filed on the lead; the forward was skipped as "already classified"
     and the receipt said "Not turned into a lead" with Create / Attach
     buttons, which reads as an error and invites a duplicate lead. A
-    skip that names a lead is not a skip from where he sits: the mail is
+    skip that names a lead is not a skip to the forwarder: the mail is
     on that lead.
     """
     outcome = (getattr(row, 'outcome', '') or '').lower()
