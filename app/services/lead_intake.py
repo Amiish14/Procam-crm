@@ -620,6 +620,31 @@ def looks_like_a_quotation(msg, ctx):
     return None
 
 
+#: A carrier, NVOCC or broker offering us space or rates.
+_VENDOR_OFFER_PHRASES = (
+    'vessel opening', 'vessel openings', 'vessel position', 'position list',
+    'open position', 'tonnage list', 'tonnage open', 'ship open',
+    'special offer rate', 'special rate offer', 'rates for your reference',
+    'rate for your reference', 'tariff circular', 'rate circular',
+    'sailing schedule', 'space available', 'spot rates for',
+    'gri notice', 'surcharge notice', 'bunker surcharge',
+)
+
+
+_VENDOR_OFFER_STRONG = ('vessel opening', 'vessel openings', 'position list',
+                        'tonnage list', 'tonnage open')
+
+
+def looks_like_a_vendor_offer(msg):
+    """The phrase that makes this a supplier's offer, or None."""
+    # The subject decides on any of these. The body only on the ones a
+    # customer would never write -- "please advise sailing schedule" in
+    # an RFQ body must stay an enquiry.
+    subject = (msg.get('subject') or '')
+    return (_contains_any(subject, _VENDOR_OFFER_PHRASES)
+            or _contains_any(body_text(msg)[:1500], _VENDOR_OFFER_STRONG))
+
+
 def looks_like_a_rate_request(msg):
     return _contains_any(searchable_text(msg), _RATE_REQUEST_PHRASES)
 
@@ -728,6 +753,19 @@ def classify(msg, ctx=None):
                                     counterparties=to_all + cc_all)
         return Decision(Klass.RATE_SOURCING, step=6, lead_id=match,
                         reason=f'{from_domain} is a known supplier')
+
+    # ── 6b. a carrier's or broker's own offer ──
+    # CRM-MAIL-FIX-27NOV Part 4.1: "BREAKBULK VESSEL OPENINGS EX
+    # CHENNAI ... // XLLENT MARINE LINE" became a customer lead. A
+    # vessel list, a position list, a tariff circular or a "special
+    # offer rate" is a supplier offering us space -- rate sourcing,
+    # whoever sends it, and never a customer enquiry.
+    offer = looks_like_a_vendor_offer(msg)
+    if offer:
+        match = ctx.find_by_subject(subject=stripped,
+                                    counterparties=[from_addr])
+        return Decision(Klass.RATE_SOURCING, step=6, lead_id=match,
+                        reason=f'a supplier offer ({offer}), not an enquiry')
 
     # ── 7. an inbound quotation (an agent quoting us) ──
     quote = looks_like_a_quotation(msg, ctx)
