@@ -210,3 +210,13 @@ def test_no_open_lead_means_a_new_one_is_right():
 ])
 def test_subject_stripping(subject, expected):
     assert om.strip_subject(subject) == expected
+
+
+def test_the_intake_passes_a_body_it_actually_has():
+    """9 Dec replay: every outbound check raised NameError ('body' is not
+    defined) and was logged as 'outbound handling failed'."""
+    import os
+    src = open(os.path.join(os.path.dirname(__file__), '..', 'email_ingest',
+                            'single_message.py')).read()
+    assert 'msg, body=body)' not in src
+    assert 'body=_li_out.body_text(msg)' in src

@@ -1434,8 +1434,12 @@ def process_single_message(graph, mailbox: str, msg: dict, *,
                 from app.services import account_gate as _ag
                 from app.services import outbound_mail as _om
                 if _ag.enabled():
+                    # `body` is not a name in this function: since
+                    # 29 Oct every outbound check raised NameError and
+                    # was logged as "outbound handling failed" (9 Dec).
+                    from app.services import lead_intake as _li_out
                     _dir, _from, _ext = _om.direction(
-                        msg, body=body)
+                        msg, body=_li_out.body_text(msg))
                     if _dir == 'outbound' and _ext:
                         _acct, _rule, _addr = _om.customer_of(_ext)
                         if _acct is not None:
