@@ -338,15 +338,52 @@ function lfAct(action, target){
   lfSay('');
 }
 
-/* CRM-MAIL-FIX-27NOV Part 8. Both items only switched to the Summary
-   tab, which is a no-op when Summary is already open -- so "Change
-   account" did nothing. They now open the lead in the main screen,
-   where the account picker and the owner field live, with the picker
-   already open for Change account. */
+/* CRM-MAIL-FIX-27NOV Part 8. "Change account" only switched to the
+   Summary tab (a no-op there), and a hop to the main screen did not
+   open the picker (UAT 9 Dec). The picker is here, on the panel: type,
+   pick, give a reason; the same link call the main screen uses. */
 function lfChangeAccount(){
-  lfSay('Opening the account picker…');
-  location.href = crmUrl('/app?lead=' + LEAD_ID + '&then=account');
+  var box = document.getElementById('lfAcct');
+  box.style.display = 'block';
+  document.getElementById('lfAcctQ').focus();
+  lfAcctFind();
 }
+var LF_ACCT_T = null;
+function lfAcctFind(){
+  clearTimeout(LF_ACCT_T);
+  LF_ACCT_T = setTimeout(function(){
+    var q = document.getElementById('lfAcctQ').value.trim();
+    fetch(crmUrl('/api/leads/' + LEAD_ID + '/account/suggest?q='
+                 + encodeURIComponent(q)))
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        var list = document.getElementById('lfAcctList');
+        if (!d || !d.ok){ list.textContent = (d && d.error) || 'Refused.'; return; }
+        if (!d.rows.length){ list.textContent = 'No account matches. Create it from Accounts first.'; return; }
+        list.innerHTML = d.rows.map(function(r){
+          return '<button type="button" class="lf-acct-row" data-id="' + r.account_id
+            + '">' + esc(r.name) + ' <span class="muted">' + esc(r.owner_name || '')
+            + (r.vertical ? ' · ' + esc(r.vertical) : '') + '</span></button>';
+        }).join('');
+        list.querySelectorAll('.lf-acct-row').forEach(function(b){
+          b.onclick = function(){ lfAcctLink(+b.dataset.id, b.textContent); };
+        });
+      }).catch(function(){ lfSay('Could not reach the server.'); });
+  }, 250);
+}
+function lfAcctLink(id, name){
+  var why = prompt('Link this lead to ' + name.trim() + '?\nReason (required):') || '';
+  if (!why.trim()) return;
+  fetch(crmUrl('/api/leads/' + LEAD_ID + '/account/link'), {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({account_id: id, reason: why.trim()})
+  }).then(function(r){ return r.json(); }).then(function(d){
+    if (d.ok) { location.reload(); return; }
+    lfSay(d.error || 'Refused.');
+  }).catch(function(){ lfSay('Could not reach the server.'); });
+}
+function lfAcctClose(){ document.getElementById('lfAcct').style.display = 'none'; }
+function esc(t){ var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
 function lfChangeOwner(){
   lfSay('Opening the lead…');
   location.href = crmUrl('/app?lead=' + LEAD_ID);
@@ -367,5 +404,13 @@ function lfHowto(){
   showGuide('HOW_THIS_WORKS', {lead_id: LEAD_ID, page: 'lead'});
 }
 </script>
+<div id="lfAcct" style="display:none;position:fixed;inset:10% 0 auto 0;margin:auto;max-width:480px;background:#fff;border:1px solid #ccc;border-radius:10px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.2);z-index:50">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <strong>Change account</strong>
+    <button type="button" onclick="lfAcctClose()" aria-label="Close">✕</button>
+  </div>
+  <input id="lfAcctQ" type="text" placeholder="Search accounts by name, alias, domain" oninput="lfAcctFind()" style="width:100%;padding:7px;box-sizing:border-box">
+  <div id="lfAcctList" style="max-height:300px;overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:4px"></div>
+</div>
 </body>
 </html>

@@ -20,7 +20,9 @@ def _panel():
 def test_change_account_goes_to_the_picker():
     lid, body = _panel()
     assert 'onclick="lfChangeAccount()"' in body
-    assert "'&then=account'" in body
+    assert 'id="lfAcct"' in body
+    assert "/account/suggest?q=" in body
+    assert "/account/link'" in body
     assert "lfAct('tab','summary')\">\n          Change account" not in body
 
 
