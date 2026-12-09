@@ -25,3 +25,9 @@ def test_a_portal_number_needs_the_same_account():
 
 def test_ordinary_text_gives_no_reference():
     assert _keys('Please find attached our requirement for next week') == []
+
+
+def test_a_revised_rfq_this_week_reaches_the_join_threshold():
+    W = li.DUPLICATE_WEIGHTS
+    assert (W['same_account_and_route'] + W['same_account_in_window']
+            + W['same_account_route_this_week']) >= 70

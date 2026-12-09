@@ -391,6 +391,11 @@ def _signals_for(lead, probe, trail, thread_detail):
             fire('same_account_and_route',
                  f'same account and the same route '
                  f'({probe.route[0]} to {probe.route[1]})')
+            from datetime import datetime as _dt, timedelta as _td
+            if lead.created_at and lead.created_at >= _dt.utcnow() - _td(days=7):
+                fire('same_account_route_this_week',
+                     'the same route from the same customer within a '
+                     'week -- a revised RFQ')
 
     if probe.files:
         shared = sorted(set(probe.files) & set(trail.files.get(lead.id, {})))

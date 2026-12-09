@@ -993,6 +993,10 @@ DUPLICATE_WEIGHTS = {
     'same_reference': 70,
     'same_sender_and_subject': 55,
     'same_account_and_route': 35,
+    # Part 3.3: the same customer re-sending the same route within a
+    # week is a revision of that RFQ (Truck -> LPT), not a new one.
+    # With the two account signals this reaches the join threshold.
+    'same_account_route_this_week': 15,
     'same_attachment_name': 30,
     'same_account_in_window': 20,
     'same_cargo': 15,

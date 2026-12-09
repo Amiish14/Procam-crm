@@ -337,7 +337,8 @@ def test_the_same_account_and_route_with_the_same_file_is_a_duplicate(world):
     assert d['lead_id'] == lead_id
     assert _signals(d) >= {'same_account_and_route', 'same_attachment_name',
                            'same_account_in_window'}
-    assert d['score'] == 35 + 30 + 20
+    # + the revised-RFQ signal (Part 3.3): the lead is from this week.
+    assert d['score'] == min(100, 35 + 30 + 20 + 15)
 
 
 def test_a_different_route_for_the_same_account_is_not_a_duplicate(world):
