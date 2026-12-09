@@ -23,6 +23,7 @@ SUBJECTS = {
     'attached': 'Attached',
     'reopened': 'Reopened',
     'skipped': 'Not turned into a lead',
+    'already': 'Already on a lead',
     'error': 'Could not be processed',
 }
 
@@ -32,8 +33,28 @@ EXPLAIN = {
     'attached': 'This was filed against a lead that already existed.',
     'reopened': 'This arrived on a closed lead, so the lead was reopened.',
     'skipped': 'The CRM did not turn this into a lead.',
+    'already': ('The CRM had already read this mail and filed it on the '
+                'lead below. Nothing more to do.'),
     'error': 'Something went wrong while processing this.',
 }
+
+
+def kind_of(row):
+    """The outcome as the forwarder should hear it.
+
+    Anurag, 9 Dec (#12982 Siemens Energy): the same mail reached the CRM
+    twice -- once on its own, once forwarded by him. The first copy was
+    filed on #12982; the forward was skipped as "already classified"
+    and the receipt said "Not turned into a lead" with Create / Attach
+    buttons, which reads as an error and invites a duplicate lead. A
+    skip that names a lead is not a skip from where he sits: the mail is
+    on that lead.
+    """
+    outcome = (getattr(row, 'outcome', '') or '').lower()
+    if outcome == 'skipped' and getattr(row, 'lead_id', None) \
+            and 'already classified' in (getattr(row, 'reason', '') or ''):
+        return 'already'
+    return outcome
 
 
 def _esc(value):
@@ -54,7 +75,7 @@ def body_html(row, lead=None):
     from email_ingest import notifier
 
     base = notifier.base_url()
-    outcome = (row.outcome or '').lower()
+    outcome = kind_of(row)
     lines = [
         '<div style="font-family:Arial,sans-serif;font-size:14px;'
         'color:#111;max-width:560px">',
@@ -99,7 +120,7 @@ def body_html(row, lead=None):
 
 
 def subject_for(row, lead=None):
-    label = SUBJECTS.get((row.outcome or '').lower(), 'Processed')
+    label = SUBJECTS.get(kind_of(row), 'Processed')
     tag = f'CRM #{lead.id}' if lead is not None else 'CRM'
     return f'[{tag}] {label}: {(row.subject or "(no subject)")[:120]}'
 
