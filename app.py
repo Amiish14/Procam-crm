@@ -2848,6 +2848,40 @@ def _fire_task_hook(entity, entity_type, old_state, new_state):
             pass
 
 
+def _open_leads_like(d, days=60):
+    """Open leads in the last `days` for the same customer: the same
+    account, the same normalised name, or the same company email domain."""
+    from app.services import client_restrictions as _cr
+    from app.services.account_match import is_free_mail
+    name_key = _cr.normalise(d.get('company') or '')
+    email = (d.get('email') or '').strip().lower()
+    domain = email.rsplit('@', 1)[1] if email.count('@') == 1 else ''
+    if domain and is_free_mail(domain):
+        domain = ''
+    account_id = d.get('company_id') or None
+    if not (name_key or domain or account_id):
+        return []
+    since = datetime.utcnow() - timedelta(days=days)
+    q = (Lead.query.filter(Lead.created_at >= since,
+                           Lead.stage.notin_(STAGES_TERMINAL),
+                           Lead.merged_into_id.is_(None),
+                           db.or_(Lead.is_archived.is_(False),
+                                  Lead.is_archived.is_(None))))
+    out = []
+    for lead in q.order_by(Lead.id.desc()).limit(2000):
+        same = ((account_id and lead.company_id == int(account_id))
+                or (name_key and _cr.normalise(lead.company or '') == name_key)
+                or (domain and (lead.email or '').lower().endswith('@' + domain)))
+        if same:
+            out.append({'id': lead.id, 'company': lead.company or '',
+                        'stage': lead.stage or '',
+                        'owner': lead.assigned_name or lead.assigned_to or '',
+                        'created': str(lead.created_at)[:10]})
+        if len(out) >= 5:
+            break
+    return out
+
+
 @app.route('/api/leads', methods=['POST'])
 @require_auth
 def api_create_lead():
@@ -2868,7 +2902,22 @@ def api_create_lead():
         _gaps = _lead_rules.missing(d)
         if _gaps:
             return jsonify({'ok': False, 'missing': _gaps,
+                            'missing_fields': _lead_rules.missing_fields(d),
                             'error': 'Please fill: ' + ', '.join(_gaps)}), 400
+    # CRM-MAIL-FIX-27NOV Part 5.1. A second lead for a customer with an
+    # open lead in the last 60 days was created with no warning. The
+    # form now shows the open lead(s) first; creating anyway needs a
+    # reason, and the server -- not the browser -- insists on it.
+    # Asked by the New Lead form (`check_duplicates`); imports, the
+    # tender desk and the API bring their own de-duplication.
+    _dups = _open_leads_like(d) if d.get('check_duplicates') else []
+    _dup_reason = (d.get('dup_reason') or '').strip()
+    if _dups and not _dup_reason:
+        return jsonify({'ok': False, 'needs': 'duplicate',
+                        'duplicates': _dups,
+                        'error': 'This customer already has an open lead. '
+                                 'Open it, or give a reason to create '
+                                 'another.'}), 409
     _routed = False
     if d.get('source') == _lead_rules.TENDER_SOURCE:
         _desk = _lead_rules.tender_owner()
@@ -2958,6 +3007,12 @@ def api_create_lead():
                            'created_by': session.get('emp_code')},
                       actor=session.get('emp_code'),
                       reason='manual lead entered against an account')
+        db.session.commit()
+    if _dups and _dup_reason:
+        from app.services import audit as _audit
+        _audit.record('lead.created_despite_open_lead', 'lead', lead.id,
+                      new={'open_leads': [x['id'] for x in _dups]},
+                      actor=session.get('emp_code'), reason=_dup_reason[:200])
         db.session.commit()
     # v2026-09-04 — Task engine: lead created
     _fire_task_hook(lead, 'Lead', None, '__created__')

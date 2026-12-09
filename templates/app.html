@@ -975,8 +975,29 @@ CRM.empOptions = function(){
       });
 */
 CRM.Form = {
+  /* Mark these fields (by label or name) as needing a value: a message
+     under each, red border, scroll to and focus the first. [] clears. */
+  markMissing: function(labels, message){
+    var opts = this._opts || {fields: []};
+    var want = (labels || []).map(function(x){ return String(x).toLowerCase(); });
+    var first = null;
+    (opts.fields || []).forEach(function(f, i){
+      var el = document.getElementById('ff_'+i);
+      var err = document.getElementById('ff_'+i+'_err');
+      var hit = want.indexOf(String(f.label).toLowerCase()) >= 0
+             || want.indexOf(String(f.name).toLowerCase()) >= 0;
+      if (el) el.style.borderColor = hit ? 'var(--p-red)' : '';
+      if (err) { err.style.display = hit ? 'block' : 'none';
+                 err.textContent = hit ? (message || 'Required — please fill this in.') : ''; }
+      if (hit && !first) first = el;
+    });
+    if (first) { first.scrollIntoView({block: 'center', behavior: 'smooth'});
+                 try { first.focus(); } catch(_){} }
+    return !!first;
+  },
   open: function(opts){
     var self = this;
+    self._opts = opts;
     var host = document.getElementById('crmFormModal');
     if (!host) {
       host = document.createElement('div');
@@ -1028,6 +1049,7 @@ CRM.Form = {
       return '<label style="grid-column:'+col+';display:block;">'+
                '<span style="display:block;font-size:11.5px;color:var(--p-text-2);font-weight:600;margin-bottom:5px;text-transform:uppercase;letter-spacing:.04em;">'+e(f.label)+reqStar+'</span>'+
                control + help +
+               '<div class="ff-err" id="'+id+'_err" style="display:none;font-size:12px;color:var(--p-red);margin-top:3px;font-weight:600;"></div>'+
              '</label>';
     }).join('');
 
@@ -1067,14 +1089,18 @@ CRM.Form = {
         values[f.name] = v;
       });
       if (missing.length) {
-        CRMToast.error('Please fill: ' + missing.join(', '));
+        /* CRM-MAIL-FIX-27NOV Part 5.3: the message goes under the field,
+           the form scrolls to it and stays open with everything typed. */
+        self.markMissing(missing);
         return;
       }
+      self.markMissing([]);
       busy = true;
       submitBtn.disabled = true;
       submitBtn.textContent = 'Working…';
       try {
-        var result = await opts.onSubmit(values, {close: self.close.bind(self)});
+        var result = await opts.onSubmit(values, {close: self.close.bind(self),
+                                                  markMissing: self.markMissing.bind(self)});
         if (result !== false) self.close();
       } catch(err) {
         console.error('FormModal submit failed', err);
@@ -6055,6 +6081,7 @@ async function newLead(){
   // v2026-08 — full-fidelity New Lead capture (was: create-stub-then-open).
   // Collects company, contact, project, location, financial + relevance in one
   // shot so nothing is lost between click and DB row.
+  if (!VERTICAL_OPTIONS.length) await loadVerticalOptions();
   CRM.Form.open({
     title: 'New Lead',
     subtitle: 'Capture a manual lead — email intake stays automatic',
@@ -6073,7 +6100,8 @@ async function newLead(){
       { name:'phone',       label:'Phone',        kind:'text',                                                              span:'half' },
       { name:'industry',    label:'Industry',     kind:'text',                                                              span:'half' },
       { name:'procam_vertical', label:'Procam vertical', kind:'select', required:true,
-        options:['','General Transport','Heavy Cargo','Project Freight','Freight Forwarding','Warehousing','Installation'], span:'half' },
+        /* Part 5.2: the one master list the lead screen and the filters use. */
+        options:[''].concat(VERTICAL_OPTIONS), span:'half' },
       { name:'source',      label:'Source', kind:'select', value:'manual',
         options:['manual','Tender/GeM'],
         help:'Tender / GeM leads go to the tender desk first.',                                                              span:'half' },
@@ -6083,7 +6111,7 @@ async function newLead(){
         help:'Transport and freight: required.',                                                                             span:'half' },
       { name:'site_location', label:'Site location', kind:'text',
         help:'Warehousing and installation: required.',                                                                      span:'full' },
-      { name:'project',     label:'Project / requirement (cargo, storage or equipment)', kind:'textarea', rows:2,           span:'full' },
+      { name:'project',     label:'Project / requirement (cargo, storage or equipment)', kind:'textarea', rows:2, required:true, span:'full' },
       { name:'estimated_value', label:'Estimated value (INR)', kind:'number',                                               span:'half' },
       { name:'quoted_amount',   label:'Quoted amount (INR, optional)', kind:'number',                                       span:'half' },
       { name:'relevance',   label:'Relevance',    kind:'select',
@@ -6094,17 +6122,40 @@ async function newLead(){
       { name:'notes',       label:'Notes',        kind:'textarea', rows:3,                                                  span:'full' },
     ],
     submitLabel:'Create lead',
-    onSubmit: async function(v){
-      var body = Object.assign({}, v, { assigned_to: ME.emp_code });
+    onSubmit: async function(v, ctl){
+      var body = Object.assign({}, v, { assigned_to: ME.emp_code,
+                                        check_duplicates: true });
       var r = await api('/api/leads', { method:'POST', body:JSON.stringify(body) });
+      /* Part 5.1: an open lead for the same customer. Open it, or create
+         anyway with a reason (the server insists on the reason). */
+      if (r && r.needs === 'duplicate'){
+        var list = (r.duplicates||[]).map(function(d){
+          return '#'+d.id+' '+d.company+' — '+d.stage+', '+(d.owner||'no owner')
+                 +', '+d.created; }).join('\n');
+        var openIt = confirm('Open lead(s) for this customer:\n\n'+list
+          +'\n\nOK = open the first one.  Cancel = create a new lead anyway.');
+        if (openIt){ CRM.Form.close(); openLd(r.duplicates[0].id); return false; }
+        var why = prompt('Why is a new lead needed? (required)') || '';
+        if (!why.trim()){ return false; }
+        body.dup_reason = why.trim();
+        r = await api('/api/leads', { method:'POST', body:JSON.stringify(body) });
+      }
       if (r && r.ok){
         CRM.Form.close();
         if (typeof CRMToast !== 'undefined') CRMToast.success('Lead created');
         openLd(r.id);
         if (typeof rLeads === 'function') try{ rLeads(); }catch(_){ }
-      } else {
-        if (typeof CRMToast !== 'undefined') CRMToast.error((r && r.error) || 'Could not create lead');
+        return true;
       }
+      /* Part 5.3: never close on a refusal; say it under the field. */
+      if (r && Array.isArray(r.missing) && r.missing.length){
+        ctl.markMissing((r.missing_fields||[]).concat(r.missing));
+      } else if (r && r.restriction && r.restriction.message){
+        ctl.markMissing(['company'], r.restriction.message);
+      } else if (typeof CRMToast !== 'undefined') {
+        CRMToast.error((r && r.error) || 'Could not create lead');
+      }
+      return false;
     },
   });
 }

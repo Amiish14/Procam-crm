@@ -74,6 +74,17 @@ def missing(data):
     return out
 
 
+def missing_fields(data):
+    """The form field names behind `missing` -- `cargo` is the form's
+    `project` box -- so the form can put each message under its field."""
+    out = []
+    labels = set(missing(data))
+    for key, label in required_fields(data.get('procam_vertical')):
+        if label in labels:
+            out.append('project' if key == 'cargo' else key)
+    return out
+
+
 def applies(data):
     return (data.get('source') or 'manual') in MANUAL_SOURCES
 
