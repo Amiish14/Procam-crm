@@ -218,9 +218,20 @@ def api_tab(lead_id, name):
                             + ([str(rfq.id)] if rfq is not None
                                else [])))
                 .order_by(AuditEvent.id.desc()).limit(80).all())
+        # CRM-STAFF-EMAIL-01 (3 Dec UAT): the User column showed codes.
+        # It shows the name, with the code kept for anyone who needs it.
+        from app.services import rfq_board
+        names = {}
+
+        def _who(code):
+            code = code or ''
+            if code not in names:
+                names[code] = (rfq_board.name_of(code) or '') if code else ''
+            return names[code] or code
         return jsonify(ok=True, rows=[{
             'at': str(getattr(r, 'occurred_at', '') or '')[:16],
-            'actor': r.actor or '', 'action': r.action or '',
+            'actor': _who(r.actor), 'actor_code': r.actor or '',
+            'action': r.action or '',
             'reason': (r.reason or '')[:200]} for r in rows])
 
     return jsonify(ok=False, error='unknown tab'), 404
