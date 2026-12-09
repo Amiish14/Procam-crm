@@ -1048,6 +1048,17 @@ _REFERENCE_RE = re.compile(
 _DATE_LIKE = re.compile(r'^\d{1,4}[\-/._]\d{1,2}[\-/._]\d{1,4}$')
 
 
+#: References that carry no "RFQ No." in front of them (Part 3.1): a
+#: reverse-auction number, a forwarder's file number, a project tender
+#: code. Each was seen splitting one enquiry into two leads.
+_BARE_REFERENCES = (
+    re.compile(r'\b((?:RA|RFX|BID|AUC)[\s\-_#:]*\d{4,})\b', re.I),
+    re.compile(r'\b([A-Z]{2}\d{7})\b'),                    # SE2612030
+    re.compile(r'\b(\d{4}[A-Z]{3}\d{4})\b'),               # 2767FEO2026
+    re.compile(r'\b([A-Z]{2,4}(?:-[A-Z]{2,4}){2,4}-\d{4}-\d{2,4})\b'),
+)
+
+
 def enquiry_references(text):
     """[(as written, comparison key)] for every enquiry reference.
 
@@ -1067,14 +1078,28 @@ def enquiry_references(text):
         if key not in seen:
             seen.add(key)
             out.append((raw.upper(), key))
+    for pattern in _BARE_REFERENCES:
+        for m in pattern.finditer(text or ''):
+            raw = m.group(1).strip()
+            key = re.sub(r'[^A-Z0-9]', '', raw.upper())
+            if key and key not in seen and any(c.isdigit() for c in key):
+                seen.add(key)
+                out.append((raw.upper(), key))
     return out
 
 
 def weak_reference(key):
     """A short or all-digit reference ("0061", "RFQ 4471") is only
     evidence within one account: two customers can both be on RFQ 4471,
-    but they cannot both be on NTPC/2026/1234."""
-    return len(key or '') < 6 or (key or '').isdigit()
+    but they cannot both be on NTPC/2026/1234.
+
+    A portal event number (RA-57992, RFX-..., BID-...) is weak too:
+    CRM-MAIL-FIX-27NOV Part 3.2 -- Indo Tech's RA-57992 bid alert was
+    attached to a BHEL lead. A portal number only joins a lead on the
+    same account."""
+    k = key or ''
+    return (len(k) < 6 or k.isdigit()
+            or bool(re.fullmatch(r'(?:RA|RFX|RFQ|BID|AUC)\d+', k)))
 
 
 #: Words that make a filename say nothing about which enquiry it belongs
