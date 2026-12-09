@@ -2000,7 +2000,7 @@ catch (err) { console.error('Employee list could not start loading', err); }
      what Escape and the ✕ do, and the switch is a button somebody
      presses on purpose. -->
 <div class="mob" id="ocMob" style="display:none"
-     onclick="if(event.target===this)ocKeep()">
+     onclick="if(event.target===this)ocClose()">
   <div class="mod mod-sm" onclick="event.stopPropagation()">
     <div class="mhd">
       <div class="m-ic">👤</div>
@@ -2008,7 +2008,7 @@ catch (err) { console.error('Employee list could not start loading', err); }
         <div class="m-ttl" id="ocTtl">Who owns this lead?</div>
         <div class="m-sub" id="ocSub"></div>
       </div>
-      <button class="mx" onclick="ocKeep()">✕</button>
+      <button class="mx" onclick="ocClose()">✕</button>
     </div>
     <div class="mbdy">
       <div id="ocBody" style="font-size:12.5px;line-height:1.7"></div>
@@ -5235,13 +5235,16 @@ function ocClose(){ g('ocMob').style.display = 'none'; OC = null; }
 document.addEventListener('keydown', function(ev){
   if (ev.key !== 'Escape') return;
   const host = g('ocMob');
-  if (host && host.style.display === 'flex') ocKeep();
+  /* CRM-STAFF-EMAIL-01 (3 Dec UAT): a dismissal wrote "kept the lead
+     PIC" to the audit, against the window's own words. Closing now
+     records nothing; only the Keep button records a decision. */
+  if (host && host.style.display === 'flex') ocClose();
 });
 
-/* The default, and what every dismissal gives — the ✕, a click
-   outside, Escape. The PIC stays exactly where it was; the choice is
-   recorded as "keep" so §2.4's "asked once per lead" still holds. On
-   an unowned lead there is nothing to keep and nothing to record. */
+/* The Keep button. The PIC stays exactly where it was and the choice
+   is recorded as "keep", so §2.4's "asked once per lead" holds. The ✕,
+   a click outside and Escape only close the window and record nothing
+   (3 Dec UAT). On an unowned lead there is nothing to keep. */
 function ocKeep(){
   const q = OC && OC.q;
   ocClose();
@@ -7421,7 +7424,7 @@ async function rEmps(){
         ${full&&emp.has_left?`<span class="b sL" title="Recorded as having left. Reactivating takes clearing that first.">Left Procam${emp.left_on?' · '+e(emp.left_on):''}</span>`:(full&&!emp.is_active?'<span class="b sL" title="Deactivated: this account cannot sign in, and the team pickers do not offer this person">Inactive · cannot sign in</span>':'')}
         ${full?`<button class="btn btn-ghost btn-sm" onclick="openEmpEdit(${emp.id})">Edit</button>
         <button class="btn btn-ghost btn-sm" onclick="resetPw(${emp.id})">Reset password</button>
-        <button class="btn btn-ghost btn-sm" onclick="toggleEmp(${emp.id})">${emp.is_active?'Deactivate':'Activate'}</button>`:''}
+        ${emp.has_left&&!emp.is_active?'':`<button class="btn btn-ghost btn-sm" onclick="toggleEmp(${emp.id})">${emp.is_active?'Deactivate':'Activate'}</button>`}`:''}
       </div>
     </div>`;
   }).join('');
