@@ -271,9 +271,9 @@
           Mark duplicate</button>
         <button type="button" onclick="lfNotRelevant()">
           Delete – not relevant</button>
-        <button type="button" onclick="lfAct('tab','summary')">
+        <button type="button" onclick="lfChangeAccount()">
           Change account</button>
-        <button type="button" onclick="lfAct('tab','summary')">
+        <button type="button" onclick="lfChangeOwner()">
           Change owner</button>
         <button type="button" onclick="lfBlock()">
           Recommend a block or caution</button>
@@ -336,6 +336,20 @@ function lfAct(action, target){
   if (action === 'draft'){ lfSay('Opening the mail draft…');
     location.href = crmUrl('/leads/' + LEAD_ID + '?draft=1'); return; }
   lfSay('');
+}
+
+/* CRM-MAIL-FIX-27NOV Part 8. Both items only switched to the Summary
+   tab, which is a no-op when Summary is already open -- so "Change
+   account" did nothing. They now open the lead in the main screen,
+   where the account picker and the owner field live, with the picker
+   already open for Change account. */
+function lfChangeAccount(){
+  lfSay('Opening the account picker…');
+  location.href = crmUrl('/app?lead=' + LEAD_ID + '&then=account');
+}
+function lfChangeOwner(){
+  lfSay('Opening the lead…');
+  location.href = crmUrl('/app?lead=' + LEAD_ID);
 }
 
 function lfSeen(){

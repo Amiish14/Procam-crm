@@ -2373,6 +2373,15 @@ async function openDeepLink(){
       return;
     }
     await ROUTES[name](id);
+    /* Part 8: the lead panel's More > Change account sends people here
+       with then=account; open the account picker once the lead's
+       account block has loaded. */
+    if(name === 'lead' && q.get('then') === 'account'){
+      for(let i = 0; i < 30 && !LA; i++){
+        await new Promise(res => setTimeout(res, 100));
+      }
+      if(LA) laChangeAccount();
+    }
     return;
   }
   // Nothing recognised — leave the dashboard exactly as it was.
