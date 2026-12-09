@@ -78,6 +78,17 @@ INTENT_PATTERNS = (
     r'\b\d+\s*(?:mt|ton|tons|tonnes|kgs?|cbm)\b',
     r'\b(?:20|40)\s*(?:ft|feet|hq|gp)\b',
     r'\bpo\s*(?:no|number)\b', r'\bwork\s+order\b',
+    # CRM-MAIL-FIX-27NOV Part 1.3: the RFQs that were lost as
+    # promotional said it in these words, none of which were above.
+    r'\binq(?:uiry)?\.?\s*ref', r'\bindication\s+request',
+    r'\brates?\s+(?:required|requirement)', r'\brequire\s+rates?\b',
+    r'\brate\s+required\b', r'\bmust\s+win\b',
+    r'\btransportation\s+of\b', r'\bfreight\b', r'\bpre-?survey\b',
+    r'\b\d+\s*(?:mva|mvar|kva)\b', r'\btransformers?\b',
+    r'\b\d+\s*x\s*(?:20|40)\s*(?:\'|ft|dv|hc|hq|gp|ot|fr)?',
+    r'\b(?:20|40)\s*(?:dv|hc|ot|fr|rf)\b', r'\bcntrs?\b',
+    r'\bcontainers?\b',
+    r'\b(?:fca|fob|cif|cfr|dap|ddp|exw|cpt|cip|fas)\b',
 )
 
 _INTENT = tuple(re.compile(p, re.I) for p in INTENT_PATTERNS)
@@ -154,6 +165,36 @@ def enquiry_intent(subject='', body='', filenames=()):
     return ''
 
 
+#: Our own mailboxes. A forward out of one of these carries the
+#: forwarding rule's own headers, not the customer's.
+OUR_DOMAINS = ('procamgroup.in', 'procamlogistics.com')
+
+#: Senders that are marketing machinery whatever their headers say
+#: (Part 4.2).
+_MARKETING = re.compile(
+    r'^(?:no-?reply|marketing|newsletter|news|blog|mailer|campaign)s?@'
+    r'|@(?:mkt|news|email|mail|marketing|campaign)\.', re.I)
+
+_FROM_LINE = re.compile(
+    r'^\s*(?:from|von|de)\s*:\s*.*?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)',
+    re.I | re.M)
+
+
+def ours(address):
+    domain = (address or '').rsplit('@', 1)[-1].strip().lower()
+    return any(domain == d or domain.endswith('.' + d) for d in OUR_DOMAINS)
+
+
+def original_sender(body_text=''):
+    """The first "From:" address quoted in a forwarded body, or ''."""
+    found = _FROM_LINE.search(body_text or '')
+    return found.group(1).strip().lower() if found else ''
+
+
+def marketing_sender(address):
+    return bool(_MARKETING.search((address or '').strip()))
+
+
 def classify(msg, body_text='', *, sender=None):
     """(is_promotional, why). Never raises.
 
@@ -173,9 +214,25 @@ def classify(msg, body_text='', *, sender=None):
     except Exception:                                     # noqa: BLE001
         pass
 
-    evidence = header_evidence(msg)
+    # CRM-MAIL-FIX-27NOV Part 1. Every mail the procamadmin forwarding
+    # rule relays carries `Auto-Submitted: auto-generated`, written by
+    # the FORWARD, so Hitachi's "Must Win" RFQs and four FCA Sao Paulo
+    # rate requests were dropped as promotional. For mail forwarded by
+    # one of our own mailboxes the headers decide nothing: the question
+    # is asked of the ORIGINAL sender quoted in the body. Mail between
+    # our own people is internal, never promotional.
+    if ours(address):
+        first = original_sender(body_text)
+        if not first or ours(first):
+            return False, ''
+        address = first
+        evidence = ''
+    else:
+        evidence = header_evidence(msg)
     if not evidence and known_bulk_sender(address):
         evidence = 'a sender already marked as sending circulars'
+    if not evidence and marketing_sender(address):
+        evidence = f'a marketing sender ({address})'
     if not evidence:
         return False, ''
 
