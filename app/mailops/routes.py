@@ -385,9 +385,12 @@ def _rfq_like_skipped_as_promotional(days=7):
                 .filter(MailIngestLog.outcome == 'skipped',
                         MailIngestLog.reason.like(f'{bulk_mail.REASON}%'),
                         MailIngestLog.received_at >= since).all())
+        # Enquiry words only: nearly every skip is a procamadmin
+        # forward, so "forwarded by us" counted newsletters (210, UAT).
+        # One row per message (a replay rewrites it), so a recovered
+        # mail drops out of this count by itself.
         return sum(1 for r in rows
-                   if bulk_mail.enquiry_intent(r.subject or '', '')
-                   or bulk_mail.ours(r.from_addr or ''))
+                   if bulk_mail.enquiry_intent(r.subject or '', ''))
     except Exception:                                     # noqa: BLE001
         return None
 

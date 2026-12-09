@@ -84,6 +84,8 @@ INTENT_PATTERNS = (
     r'\brates?\s+(?:required|requirement)', r'\brequire\s+rates?\b',
     r'\brate\s+required\b', r'\bmust\s+win\b',
     r'\btransportation\s+of\b', r'\bpre-?survey\b',
+    r'\b(?:transportation|freight|transport)\s+charges?\b',
+    r'\bcharges?\s+required\b',
     # "freight" alone is every carrier's newsletter ("Competitive Freight
     # Rates for Your Next Shipment"); a mode in front of it is a job.
     r'\b(?:ocean|sea|air)[\s-]*freight\b',

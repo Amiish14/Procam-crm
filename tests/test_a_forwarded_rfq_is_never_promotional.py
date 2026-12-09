@@ -22,6 +22,7 @@ LOST = [
     'FW: Incoming rate required of Plates_Chhajed Steel, Mumbai to RENUKA',
     'FW: Jindal Stainless has invited you to participate in an event: RFQ_CHA',
     'FW: RFX-55831 | Project Invitation from ArcelorMittal Nippon Steel',
+    'FW: UFR-0389 Transportation charges required_R1',
 ]
 
 
