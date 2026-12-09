@@ -414,7 +414,31 @@ def api_list():
 
     mine = (request.args.get('mine') or '').strip() == '1'
     q = sc_mod.leads().filter(Lead.merged_into_id.is_(None))
-    if (request.args.get('open') or '1') == '1':
+    # CRM-MAIL-FIX-27NOV Part 9.1. The list fetched the newest 300 OPEN
+    # leads and filtered them in the browser, so Stage = Lost said "No
+    # leads" and a search could not reach anything older. The stage,
+    # vertical and search now narrow the query on the server, and a
+    # closed stage (or open=0) searches closed leads too.
+    stage = (request.args.get('stage') or '').strip()
+    vertical = (request.args.get('vertical') or '').strip()
+    text = (request.args.get('q') or '').strip()
+    open_only = (request.args.get('open') or '1') == '1'
+    if stage and stage not in sales_rules.open_stages():
+        open_only = False
+    if stage:
+        q = q.filter(Lead.stage == stage)
+    if vertical:
+        q = q.filter(Lead.procam_vertical == vertical)
+    if text:
+        like = f'%{text.lower()}%'
+        clauses = [db.func.lower(db.func.coalesce(Lead.company, '')).like(like),
+                   db.func.lower(db.func.coalesce(Lead.pic, '')).like(like),
+                   db.func.lower(db.func.coalesce(Lead.email, '')).like(like)]
+        digits = text.lstrip('#').strip()
+        if digits.isdigit():
+            clauses.append(Lead.id == int(digits))
+        q = q.filter(db.or_(*clauses))
+    if open_only:
         # The alias stages — Profile Sent, Appointment, Visit Done —
         # used to be dropped here, because `open_stages()` was the
         # journey alone. It now carries them, so this list is the

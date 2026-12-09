@@ -1419,6 +1419,7 @@ catch (err) { console.error('Employee list could not start loading', err); }
       <select class="fi" id="aMine" onchange="rAll()">
         <option value="1">My open leads</option>
         <option value="0">All open leads</option>
+        <option value="all">All leads (incl. closed)</option>
       </select>
       {% endif %}
       <span class="f-cnt" id="aCnt"></span>
@@ -9701,17 +9702,22 @@ async function loadMyWork(){
   /* The list, as §3.4 asks for it. */
   window.rAll = async function () {
     var mineBox = g('aMine');
-    var mine = mineBox ? mineBox.value : '1';
-    var d = await api('/api/leads/list-v2?mine=' + encodeURIComponent(mine));
-    var rows = (d && d.rows) ? d.rows : [];
+    var pick = mineBox ? mineBox.value : '1';
     var search = (g('aS') ? g('aS').value : '').toLowerCase();
     var stage = g('aSt') ? g('aSt').value : '';
+    /* Part 9.1: the stage, vertical and search go to the server, and
+       "All leads (incl. closed)" or a closed stage reaches closed leads. */
+    var params = '?mine=' + (pick === '1' ? '1' : '0')
+      + '&open=' + (pick === 'all' ? '0' : '1')
+      + '&stage=' + encodeURIComponent(stage)
+      + '&vertical=' + encodeURIComponent(g('aV') ? g('aV').value : '')
+      + '&q=' + encodeURIComponent(search);
+    var d = await api('/api/leads/list-v2' + params);
+    var rows = (d && d.rows) ? d.rows : [];
     var who = g('aAsgn') ? g('aAsgn').value : '';
     var vert = g('aV') ? g('aV').value : '';
     var src = g('aSrc') ? g('aSrc').value : '';
     rows = rows.filter(function (r) {
-      if (search && (r.account + ' ' + r.contact).toLowerCase()
-            .indexOf(search) < 0) return false;
       if (stage && r.stage !== stage) return false;
       if (who && r.owner !== who) return false;
       if (vert && r.vertical !== vert) return false;
