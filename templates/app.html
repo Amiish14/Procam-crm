@@ -8528,7 +8528,7 @@ async function rAccounts(){
     </div>
     <div class="card" style="padding:.65rem .85rem;margin-bottom:.6rem;">
       <div style="display:flex;flex-wrap:wrap;gap:.45rem;align-items:end;">
-        <input class="fi fi-srch" id="acQ" placeholder="Search account name…" oninput="acctFilter()" style="min-width:220px;flex:1;">
+        <input class="fi fi-srch" id="acQ" placeholder="Search name, alias, domain, GSTIN…" oninput="acctSearch()" style="min-width:220px;flex:1;">
         <select class="fi" id="acStg" onchange="acctFilter()"><option value="">All Dev Stages</option>${v.dev_stages.map(s=>`<option>${e(s)}</option>`).join('')}</select>
         <select class="fi" id="acPri" onchange="acctFilter()"><option value="">All Priority</option><option>High</option><option>Medium</option><option>Low</option></select>
         <button class="btn btn-ghost btn-sm" onclick="acctResetFilters()">Reset</button>
@@ -8563,13 +8563,26 @@ async function rAccounts(){
   const nav=document.querySelector('[data-p="accounts"] .sb-cnt');
   if(nav) nav.textContent = ACCT.list.length;
 }
+/* Part 9.2: the box asks the server, over every account, instead of
+   filtering the first 500 loaded. */
+let ACCT_Q_T = null;
+function acctSearch(){
+  clearTimeout(ACCT_Q_T);
+  ACCT_Q_T = setTimeout(async ()=>{
+    const q = (g('acQ')?.value||'').trim();
+    try {
+      const r = await api('/api/accounts' + (q ? '?q='+encodeURIComponent(q) : ''));
+      ACCT.list = r.accounts || [];
+    } catch(_){}
+    acctFilter();
+  }, 300);
+}
 function acctVisible(){ return ACCT.filtered.slice(0, ACCT_ROW_CAP); }
 function acctFilter(){
   const q=(g('acQ')?.value||'').toLowerCase();
   const st=g('acStg')?.value||'';
   const pri=g('acPri')?.value||'';
   ACCT.filtered = ACCT.list.filter(a =>
-    (!q || (a.name||'').toLowerCase().includes(q)) &&
     (!st || a.dev_stage === st) &&
     (!pri || a.priority === pri)
   );
@@ -8751,7 +8764,7 @@ async function acctRunBulkAssign(accounts, vals){
   if (failed.length) CRMToast.error(`${failed.length} of ${total} could not be assigned`);
   else CRMToast.success(`${okN} account${okN === 1 ? '' : 's'} assigned to ${CRM.empName(vals.pic)}`);
 }
-function acctResetFilters(){ ['acQ','acStg','acPri'].forEach(id=>{const el=g(id); if(el) el.value='';}); acctFilter(); }
+function acctResetFilters(){ ['acQ','acStg','acPri'].forEach(id=>{const el=g(id); if(el) el.value='';}); acctSearch(); }
 /* The four account actions open CRM.Form. If it is ever missing, say so
    instead of throwing into the console while the button does nothing. */
 function acctFormReady(){

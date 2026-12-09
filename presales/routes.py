@@ -73,7 +73,18 @@ def api_accounts_list():
     # Text filter
     s = (request.args.get('q') or '').strip()
     if s:
-        q = q.filter(Company.name.ilike(f'%{s}%'))
+        # CRM-MAIL-FIX-27NOV Part 9.2: name, aliases, domains, website,
+        # email and GSTIN -- over every account, on the server. The page
+        # used to load the first 500 by name and search only those, so
+        # accounts later in the alphabet could not be found.
+        like = f'%{s.lower()}%'
+        q = q.filter(db.or_(
+            db.func.lower(Company.name).like(like),
+            db.func.lower(db.func.coalesce(Company.website, '')).like(like),
+            db.func.lower(db.func.coalesce(Company.email, '')).like(like),
+            db.func.lower(db.func.coalesce(Company.gstin, '')).like(like),
+            db.func.lower(db.cast(Company.aliases, db.String)).like(like),
+            db.func.lower(db.cast(Company.email_domains, db.String)).like(like)))
     stage = (request.args.get('stage') or '').strip()
     if stage:
         q = q.filter(Company.dev_stage == stage)
