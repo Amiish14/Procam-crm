@@ -1495,6 +1495,13 @@ def process_single_message(graph, mailbox: str, msg: dict, *,
                 _vert = (decision.extra or {}).get('vertical')
                 if _vert and not lead_kwargs.get('procam_vertical'):
                     lead_kwargs['procam_vertical'] = _vert
+            # Part 6: only a managed vertical (or blank) is saved.
+            try:
+                from app.services import vertical_heads as _vh
+                lead_kwargs['procam_vertical'] = _vh.official(
+                    lead_kwargs.get('procam_vertical'))
+            except Exception:                             # noqa: BLE001
+                log.debug('vertical not normalised', exc_info=True)
 
             lead = Lead(
                 source            = 'email',
@@ -1680,6 +1687,11 @@ def process_single_message(graph, mailbox: str, msg: dict, *,
                     guess, conf, why = lead_vertical.recommend(
                         f"{extracted.get('subject') or ''}\n{inside}",
                         account_vertical=lead.procam_vertical)
+                    try:
+                        from app.services import vertical_heads as _vh
+                        guess = _vh.official(guess) or None
+                    except Exception:                     # noqa: BLE001
+                        pass
                     if guess and conf >= 80 and guess != lead.procam_vertical:
                         log.info('vertical revised to %s (%s%%) for lead %s '
                                  'from its attachments — %s',

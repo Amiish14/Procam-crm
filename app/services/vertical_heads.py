@@ -295,3 +295,25 @@ def sync_employee_flags(actor=None):
         except Exception:
             pass
     return set_now, cleared
+
+
+def official(raw):
+    """The managed vertical for a value, or '' when nobody mapped it.
+
+    CRM-MAIL-FIX-27NOV Part 6: mail intake wrote the classifier's own
+    words (Heavy Cargo, Project Logistics, Air Freight, Customs, Other
+    ...) straight onto the lead, and the All Leads vertical filter and
+    every head's view read only the managed verticals -- so those leads
+    fell out of every view. This is `master_vertical` without its
+    fallback: an unmapped value becomes blank for the head to set,
+    rather than landing silently on Management.
+    """
+    value = (raw or '').strip()
+    heads, _aliases = _load()
+    if not heads:
+        # Nothing configured yet (a fresh database): leave it as given
+        # rather than blank every lead.
+        return value
+    if not value or not is_mapped(value):
+        return ''
+    return master_vertical(value)
