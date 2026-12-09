@@ -5005,10 +5005,10 @@ function laNewPanel(){
       </div>
       <div class="fmr">
         <div class="fmg"><label class="fml">Vertical</label>
-          <select class="fmc" id="laVt">${verticalOptions(
+          <select class="fmc" id="laVt" onchange="laDefaultOwner()">${verticalOptions(
             (g('lVt')||{}).value || '')}</select></div>
         <div class="fmg"><label class="fml">Account owner / PIC</label>
-          <select class="fmc" id="laOwn">${ASSIGNABLE().map(em=>
+          <select class="fmc" id="laOwn"><option value="">Vertical head (automatic)</option>${ASSIGNABLE().map(em=>
             `<option value="${e(em.emp_code)}">${e(em.name)}</option>`
           ).join('')}</select>
           <div style="font-size:11.5px;color:var(--text-3);margin-top:4px"
@@ -5042,13 +5042,23 @@ function laNewPanel(){
   g('laN').focus();
 }
 
-function laDefaultOwner(){
-  /* The vertical head, as the auto-assign rules would choose. The
-     server decides again on save; this is so the field is not blank. */
+async function laDefaultOwner(){
+  /* CRM-MAIL-FIX-27NOV Part 7. The select used to start on the first
+     name in the staff list and send it, whatever the hint said. It now
+     starts on the head the server would choose for this vertical, read
+     from the same rule, and says who that is. */
   const vt = (g('laVt')||{}).value || '';
-  const hint = g('laOwnHint');
-  if(hint) hint.textContent = vt
-    ? 'Defaults to the head of '+vt+'.' : 'Defaults to the vertical head.';
+  const hint = g('laOwnHint'), sel = g('laOwn');
+  if(sel) sel.value = '';
+  if(hint) hint.textContent = 'Defaults to the vertical head.';
+  if(!vt) return;
+  let j = null;
+  try { j = await api('/api/vertical-head?vertical='+encodeURIComponent(vt)); }
+  catch(_){}
+  if(!j || !j.emp_code) return;
+  if(sel && [...sel.options].some(o=>o.value===j.emp_code)) sel.value = j.emp_code;
+  if(hint) hint.textContent = 'Defaults to '+(j.name||j.emp_code)
+    +', head of '+vt+'.';
 }
 
 let LA_DUPE = null;

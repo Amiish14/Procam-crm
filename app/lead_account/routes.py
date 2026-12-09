@@ -255,6 +255,23 @@ def _default_owner(vertical):
         return ''
 
 
+@bp.route('/api/vertical-head')
+@_gate
+def api_vertical_head():
+    """The owner a new account in this vertical gets when none is picked.
+
+    CRM-MAIL-FIX-27NOV Part 7: the inline "+ Create new account" form
+    showed (and SENT) the first name in the staff list as the owner,
+    under a line saying "Defaults to the head of Project Freight". The
+    form now starts on this answer -- the same one the server uses.
+    """
+    from app.services import rfq_board
+    vertical = (request.args.get('vertical') or '').strip()
+    code = _default_owner(vertical) if vertical else ''
+    return jsonify(ok=True, vertical=vertical, emp_code=code,
+                   name=rfq_board.name_of(code) if code else '')
+
+
 # ── who owns the account (§2.5) ──────────────────────────────────────
 def _owner_block(account, lead):
     from app.services import rfq_board
