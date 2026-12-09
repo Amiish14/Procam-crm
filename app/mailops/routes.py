@@ -369,7 +369,27 @@ def ingest_log():
         'mailops/ingest_log.html', rows=rows, total=total, page=page,
         size=size, pages=max(1, (total + size - 1) // size),
         outcome=outcome, q=search, since=since, until=until,
-        outcomes=OUTCOMES, counts=counts)
+        outcomes=OUTCOMES, counts=counts,
+        rfq_as_promo=_rfq_like_skipped_as_promotional())
+
+
+def _rfq_like_skipped_as_promotional(days=7):
+    """CRM-MAIL-FIX-27NOV Part 1.6: RFQ-like mail skipped as promotional
+    in the last week. Must be 0; anything else is an enquiry lost."""
+    try:
+        from datetime import datetime, timedelta
+        from app.models.ingest_log import MailIngestLog
+        from app.services import bulk_mail
+        since = datetime.utcnow() - timedelta(days=days)
+        rows = (MailIngestLog.query
+                .filter(MailIngestLog.outcome == 'skipped',
+                        MailIngestLog.reason.like(f'{bulk_mail.REASON}%'),
+                        MailIngestLog.received_at >= since).all())
+        return sum(1 for r in rows
+                   if bulk_mail.enquiry_intent(r.subject or '', '')
+                   or bulk_mail.ours(r.from_addr or ''))
+    except Exception:                                     # noqa: BLE001
+        return None
 
 
 @bp.route('/admin/mail-ingest/<int:rid>/create-lead', methods=['POST'])

@@ -35,3 +35,26 @@ def test_a_real_newsletter_stays():
     with flask_app.app_context():
         v, _ = replay.verdict(_row('Black Friday deals', 'news@mkt.shop.com'))
         assert v == 'STAYS'
+
+
+def test_the_ingest_log_counts_rfq_like_mail_skipped_as_promotional():
+    from datetime import datetime
+    from app import db
+    from app.models.ingest_log import MailIngestLog
+    from app.mailops.routes import _rfq_like_skipped_as_promotional
+    from app.services import bulk_mail
+    with flask_app.app_context():
+        db.create_all()
+        before = _rfq_like_skipped_as_promotional() or 0
+        row = MailIngestLog(outcome='skipped', received_at=datetime.utcnow(),
+                            from_addr='procamadmin@procamgroup.in',
+                            subject='FW: Must Win:: Transportation of 2 Nos',
+                            reason=bulk_mail.REASON + ' (auto-submitted)',
+                            internet_message_id='<zz-p16@test>')
+        db.session.add(row)
+        db.session.commit()
+        try:
+            assert _rfq_like_skipped_as_promotional() == before + 1
+        finally:
+            db.session.delete(row)
+            db.session.commit()

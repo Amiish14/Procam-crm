@@ -11,6 +11,13 @@
     <div class="l">{{ key }}</div>
   </div>
   {% endfor %}
+  {% if rfq_as_promo is not none %}
+  <div class="mo-tile {{ 'bad' if rfq_as_promo else 'good' }}"
+       title="Last 7 days. Must be 0 -- each one is an enquiry the intake dropped as promotional.">
+    <div class="n">{{ rfq_as_promo }}</div>
+    <div class="l">RFQ-like mail skipped as promotional</div>
+  </div>
+  {% endif %}
 </div>
 
 <form method="get" action="{{ url_prefix }}/admin/mail-ingest"
