@@ -9788,7 +9788,12 @@ async function loadMyWork(){
       + '&stage=' + encodeURIComponent(stage)
       + '&vertical=' + encodeURIComponent(g('aV') ? g('aV').value : '')
       + '&q=' + encodeURIComponent(search);
+    /* UAT 9 Dec: a slow earlier reply (the dropdown change) landed after
+       the first keystroke's and drew the unfiltered list. Only the
+       newest request may draw. */
+    var mySeq = (window._rAllSeq = (window._rAllSeq || 0) + 1);
     var d = await api('/api/leads/list-v2' + params);
+    if (mySeq !== window._rAllSeq) return;
     var rows = (d && d.rows) ? d.rows : [];
     var who = g('aAsgn') ? g('aAsgn').value : '';
     var vert = g('aV') ? g('aV').value : '';

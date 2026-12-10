@@ -1,0 +1,13 @@
+"""CRM-MAIL-FIX-27NOV Part 9 (UAT 9 Dec): the first keystroke after a
+dropdown change did not filter; an older reply drew over it."""
+import os
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def test_only_the_newest_list_request_draws():
+    page = open(os.path.join(_ROOT, 'templates', 'app.html')).read()
+    i = page.index('window.rAll = async function')
+    body = page[i:i + 2500]
+    assert 'var mySeq = (window._rAllSeq' in body
+    assert 'if (mySeq !== window._rAllSeq) return;' in body
