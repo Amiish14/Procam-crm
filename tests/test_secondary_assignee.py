@@ -246,8 +246,11 @@ def test_assignment_shows_in_the_lead_timeline(client):
     events = client.get(f'/api/leads/{lid}/history').get_json()
     asg = [e for e in events if e['kind'] == 'assignment']
     assert asg, 'reassignment is missing from the timeline'
-    assert asg[0]['to_primary'] == 'PIC001'
-    assert asg[0]['to_secondary'] == 'PIC002'
+    # Names, not codes (UAT 9 Dec).
+    from app.services.rfq_board import name_of
+    with flask_app.app_context():
+        assert asg[0]['to_primary'] == name_of('PIC001') != 'PIC001'
+        assert asg[0]['to_secondary'] == name_of('PIC002') != 'PIC002'
 
 
 # ─── bulk ────────────────────────────────────────────────────────────────

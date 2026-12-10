@@ -5891,6 +5891,14 @@ def api_lead_history(lid):
             'to_secondary': a.to_secondary or '',
             'note': a.note or '', 'by': a.changed_by or '',
         })
+    # UAT 9 Dec: history showed employee codes. Names, as the journey
+    # tab does; a code nobody maps to stays a code.
+    from app.services.rfq_board import name_of as _name_of
+    for e in events:
+        for k in ('by', 'from_primary', 'to_primary',
+                  'from_secondary', 'to_secondary'):
+            if e.get(k):
+                e[k] = _name_of(e[k])
     events.sort(key=lambda x: x.get('when') or '', reverse=True)
     return jsonify(events)
 

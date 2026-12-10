@@ -75,7 +75,7 @@
     const d = await r.json();
     const html = d.events.map(ev => `<tr>
       <td class="meta">${esc(ev.occurred_at.replace('T',' '))}</td>
-      <td>${esc(ev.actor)}<div class="meta">${esc(ev.actor_role)}</div></td>
+      <td>${esc(ev.actor_name || ev.actor)}<div class="meta">${esc(ev.actor)}${ev.actor_role ? ' · ' + esc(ev.actor_role) : ''}</div></td>
       <td><span class="pill">${esc(ev.action)}</span></td>
       <td>${esc(ev.entity_type)} ${ev.entity_id ? '#' + esc(ev.entity_id) : ''}</td>
       <td style="max-width:28rem;overflow-wrap:anywhere">${changed(ev)}</td>

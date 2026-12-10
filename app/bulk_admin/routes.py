@@ -191,7 +191,14 @@ def api_audit_events():
     rows = q.limit(AUDIT_PAGE + 1).all()
     more = len(rows) > AUDIT_PAGE
     rows = rows[:AUDIT_PAGE]
-    return jsonify(ok=True, events=[r.to_dict() for r in rows],
+    # UAT 9 Dec: the trail showed codes. A name, the code kept beside it.
+    from app.services.rfq_board import name_of
+    events = []
+    for r in rows:
+        d = r.to_dict()
+        d['actor_name'] = name_of(d.get('actor') or '')
+        events.append(d)
+    return jsonify(ok=True, events=events,
                    next_before=rows[-1].id if more and rows else None)
 
 

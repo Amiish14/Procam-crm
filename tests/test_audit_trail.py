@@ -274,3 +274,13 @@ def test_the_trail_pages_backwards(people):
     assert len(rest['events']) >= 5
     assert not {e['id'] for e in first['events']} & \
         {e['id'] for e in rest['events']}
+
+
+
+def test_the_trail_shows_a_name_beside_the_code():
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    page = open(os.path.join(root, 'templates', 'bulk_admin', 'audit.html')).read()
+    assert 'ev.actor_name || ev.actor' in page
+    src = open(os.path.join(root, 'app', 'bulk_admin', 'routes.py')).read()
+    assert "d['actor_name'] = name_of(" in src
