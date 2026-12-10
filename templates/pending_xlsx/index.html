@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{% include "_csrf_fetch.html" %}
+<meta charset="UTF-8">
+<title>Pending leads in Excel — Procam CRM</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/tokens.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/crm.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/ui.css?v={{ asset_v }}">
+<style>
+  .px-card{background:var(--p-surface);border:1px solid var(--p-border);border-radius:var(--rd-md);padding:16px 18px;margin:12px 0}
+  .px-t{width:100%;border-collapse:collapse;font-size:13px}
+  .px-t th,.px-t td{border-bottom:1px solid var(--p-border);padding:6px 8px;text-align:left;vertical-align:top}
+  .px-bad{color:var(--p-danger)} .px-ok{color:#166534}
+  .px-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  @media (max-width:620px){.px-t{display:block;overflow-x:auto}}
+</style>
+</head>
+<body>
+{% include "_crm_topbar.html" %}
+<div class="crm-wrap">
+  <h1>Pending leads in Excel</h1>
+  <p class="muted">Download your open leads, fill only the yellow cells, upload the same file. You see every change before anything is saved.</p>
+
+  <div class="px-card">
+    <h3>1. Download</h3>
+    <div class="px-row">
+      <label for="pxOwner">Leads of</label>
+      <select id="pxOwner">
+        {% for code, name in owners %}<option value="{{ code }}" {{ 'selected' if code == me }}>{{ name }} ({{ code }})</option>{% endfor %}
+      </select>
+      <button type="button" class="btn" onclick="pxDownload()">Download Excel</button>
+    </div>
+  </div>
+
+  <div class="px-card">
+    <h3>2. Upload and check</h3>
+    <div class="px-row">
+      <input type="file" id="pxFile" accept=".xlsx">
+      <button type="button" class="btn" onclick="pxPreview()">Check the file</button>
+    </div>
+    <div id="pxMsg" class="px-bad" style="margin-top:8px"></div>
+  </div>
+
+  <div class="px-card" id="pxPreviewBox" style="display:none">
+    <h3>3. Preview</h3>
+    <p id="pxSum"></p>
+    <table class="px-t"><thead><tr><th>Lead</th><th>Company</th><th>Will change</th><th>Problem</th></tr></thead><tbody id="pxRows"></tbody></table>
+    <div class="px-row" style="margin-top:10px">
+      <button type="button" class="btn" id="pxApplyBtn" onclick="pxApply()">Save these changes</button>
+      <span class="muted">Rows with a problem are not saved.</span>
+    </div>
+  </div>
+
+  <div class="px-card" id="pxDoneBox" style="display:none">
+    <h3>Done</h3>
+    <div id="pxDone"></div>
+  </div>
+</div>
+<script>
+window.URL_PREFIX = "{{ url_prefix }}";
+function crmUrl(p){ return (window.URL_PREFIX || '') + p; }
+function esc(t){ var d=document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+var PX_TOKEN = null;
+function pxDownload(){
+  location.href = crmUrl('/pending-excel/download?owner=' + encodeURIComponent(document.getElementById('pxOwner').value));
+}
+var LABELS = {stage:'Stage', followup:'Follow-up', next_action:'Next action', assigned_to:'New owner', lost_reason:'Lost reason', remark:'Remark'};
+function pxPreview(){
+  var f = document.getElementById('pxFile').files[0], msg = document.getElementById('pxMsg');
+  msg.textContent = '';
+  if (!f){ msg.textContent = 'Choose the Excel file first.'; return; }
+  var fd = new FormData(); fd.append('file', f); fd.append('owner', document.getElementById('pxOwner').value);
+  fetch(crmUrl('/pending-excel/preview'), {method:'POST', body:fd})
+    .then(function(r){ return r.json(); }).then(function(d){
+      if (!d.ok){ msg.textContent = d.error || 'Refused.'; return; }
+      PX_TOKEN = d.token;
+      document.getElementById('pxSum').textContent = d.will_apply + ' lead(s) will be updated; ' + d.refused + ' row(s) have a problem and will be skipped.';
+      document.getElementById('pxRows').innerHTML = d.rows.map(function(r){
+        var ch = Object.keys(r.changes).map(function(k){ return esc(LABELS[k] || k) + ': ' + esc(r.changes[k]); }).join('<br>');
+        return '<tr><td>#' + esc(r.lead_id) + '</td><td>' + esc(r.company) + '</td><td>' + (ch || '—') + '</td><td class="px-bad">' + esc((r.errors || []).join(' ')) + '</td></tr>';
+      }).join('') || '<tr><td colspan="4">No yellow cell was filled.</td></tr>';
+      document.getElementById('pxApplyBtn').disabled = !d.will_apply;
+      document.getElementById('pxPreviewBox').style.display = 'block';
+      document.getElementById('pxDoneBox').style.display = 'none';
+    }).catch(function(){ msg.textContent = 'Could not reach the server.'; });
+}
+function pxApply(){
+  if (!PX_TOKEN) return;
+  var btn = document.getElementById('pxApplyBtn'); btn.disabled = true;
+  fetch(crmUrl('/pending-excel/apply'), {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({token: PX_TOKEN})})
+    .then(function(r){ return r.json(); }).then(function(d){
+      var box = document.getElementById('pxDone');
+      if (!d.ok){ box.innerHTML = '<p class="px-bad">' + esc(d.error || 'Refused.') + '</p>'; }
+      else {
+        box.innerHTML = '<p class="px-ok">' + d.applied.length + ' lead(s) updated.</p>' +
+          (d.failed.length ? '<p class="px-bad">Not saved:</p><ul>' + d.failed.map(function(f){ return '<li>#' + esc(f.lead_id) + ' ' + esc(f.company) + ': ' + esc(f.error) + '</li>'; }).join('') + '</ul>' : '');
+      }
+      document.getElementById('pxDoneBox').style.display = 'block';
+      document.getElementById('pxPreviewBox').style.display = 'none';
+      PX_TOKEN = null;
+    }).catch(function(){ btn.disabled = false; });
+}
+</script>
+</body>
+</html>

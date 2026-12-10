@@ -7285,6 +7285,7 @@ for _mod_path, _bp_name in [
     # AND the lead PICs, which is where this book's contact data
     # actually is.
     ('app.contact_search.routes', 'contact_search_bp'),
+    ('app.pending_xlsx.routes',  'pending_xlsx_bp'),
 ]:
     try:
         _mod = __import__(_mod_path, fromlist=['bp'])
