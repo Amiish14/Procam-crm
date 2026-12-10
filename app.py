@@ -5142,7 +5142,7 @@ def api_dashboard_options():
         # vertical that asks for a mode — the screen reads it instead
         # of hard-coding 'Freight Forwarding'.
         'modes':         list(_lead_mode_mod().MODES),
-        'mode_vertical': _lead_mode_mod().VERTICAL,
+        'mode_vertical': _lead_mode_mod().screen_vertical(),
     })
 
 

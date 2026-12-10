@@ -101,3 +101,12 @@ def test_the_mode_follows_freight_forwarding_to_its_managed_name(heads):
         assert lead_mode.applies_to(managed)
         assert lead_mode.screen_vertical() == managed
         assert not lead_mode.applies_to('')
+
+
+def test_every_options_feed_serves_the_managed_mode_vertical():
+    # UAT 10 Dec: /api/dashboard/options still served the old name, so
+    # the Edit form hid Mode on Project Freight leads.
+    src = open(os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), 'app.py')).read()
+    assert "_lead_mode_mod().VERTICAL" not in src
+    assert src.count("'mode_vertical': _lead_mode_mod().screen_vertical()") == 2
