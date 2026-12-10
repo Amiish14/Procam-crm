@@ -116,3 +116,16 @@ def test_the_page_fetches_the_file_and_names_people_only():
     assert "fetch(crmUrl('/pending-excel/download?owner='" in html
     assert 'id="pxDlMsg"' in html
     assert f'({OWNER})</option>' not in html
+
+
+def test_the_panel_notes_tab_shows_saved_notes():
+    with flask_app.app_context():
+        from app import LeadNote
+        from tests.test_lead_popup_v2 import _flag
+        _flag('FEATURE_LEAD_POPUP_V2', True)
+        lead = _lead(stage='New'); db.session.flush()
+        db.session.add(LeadNote(lead_id=lead.id, note_text='Excel update: seen',
+                                note_type='general', author=OWNER))
+        db.session.commit(); lid = lead.id
+    body = _client().get(f'/leads/{lid}/panel').get_data(as_text=True)
+    assert 'Excel update: seen' in body

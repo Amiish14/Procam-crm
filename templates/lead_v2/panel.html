@@ -238,8 +238,14 @@
   {% endif %}
 
   <section class="lf-panel" id="t-notes">
-    {% if p.notes %}<pre class="lf-notes">{{ p.notes }}</pre>
-    {% else %}<p class="lf-empty">No notes yet.</p>{% endif %}
+    {% for n in p.note_rows or [] %}
+      <div class="lf-note" style="border-bottom:1px solid #eee;padding:6px 0">
+        <div>{{ n.text }}</div>
+        <div class="lf-sub">{{ n.who }}{% if n.at %} · {{ n.at }}{% endif %}</div>
+      </div>
+    {% endfor %}
+    {% if p.notes %}<pre class="lf-notes">{{ p.notes }}</pre>{% endif %}
+    {% if not p.notes and not p.note_rows %}<p class="lf-empty">No notes yet.</p>{% endif %}
   </section>
 
   <section class="lf-panel" id="t-history">

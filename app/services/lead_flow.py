@@ -489,10 +489,27 @@ def panel(lead, *, is_admin=False):
             'valid_until': str(lead.quote_validity_date or '')[:10],
         },
         'notes': lead.notes or '',
+        # UAT 10 Dec: notes saved from the lead screen and the Excel
+        # update live in lead_notes; the tab showed only the old field.
+        'note_rows': _note_rows(lead),
         'history': history_of(lead),
         'intake': intake_note(lead) if is_admin else None,
         'merged_into': getattr(lead, 'merged_into_id', None),
     }
+
+
+def _note_rows(lead, limit=50):
+    try:
+        from app import LeadNote
+        rows = (LeadNote.query.filter(LeadNote.lead_id == lead.id,
+                                      LeadNote.is_deleted.isnot(True))
+                .order_by(LeadNote.id.desc()).limit(limit).all())
+    except Exception:                                     # noqa: BLE001
+        return []
+    return [{'text': r.note_text or '',
+             'who': r.author_name or r.author or '',
+             'at': str(getattr(r, 'created_at', '') or '')[:16],
+             'kind': r.note_type or ''} for r in rows]
 
 
 def _priority(lead):
