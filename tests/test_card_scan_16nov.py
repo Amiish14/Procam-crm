@@ -388,7 +388,9 @@ def test_no_vendor_name_is_on_the_screen(client):
 
 # ═══ what happens on Save ══════════════════════════════════════════
 def _save(client, card_id, fields, **extra):
-    body = {'fields': fields, 'choice': 'new'}
+    # 'ZC ...' test names read as logo lettering to the CRM-SCAN-03
+    # guard; these tests are about what happens after it, so say so.
+    body = {'fields': fields, 'choice': 'new', 'confirm_problems': True}
     body.update(extra)
     return client.post(f'/api/business-cards/{card_id}/save', json=body)
 
@@ -1099,3 +1101,20 @@ def test_a_dialog_is_never_taller_than_the_screen():
 def test_the_bottom_bar_steps_aside_for_a_dialog(client):
     html = client.get('/app').get_data(as_text=True)
     assert "classList.toggle('modal-open'" in html
+
+
+
+
+def test_a_misread_name_is_refused_until_confirmed(client):
+    """CRM-SCAN-03: 'ERR ett oo' was saved as a person on 17 Nov."""
+    card = _upload(client, card_samples.by_key('plain'))
+    fields = dict(card['extracted'])
+    fields.update({'name': 'ERR ett oo', 'company': 'a',
+                   'email': 'zc.bad@zenithsteel.example'})
+    r = client.post(f"/api/business-cards/{card['id']}/save",
+                    json={'fields': fields, 'choice': 'new'})
+    assert r.status_code == 409
+    flagged = {p['field'] for p in r.get_json()['problems']}
+    assert {'name', 'company'} <= flagged
+    with flask_app.app_context():
+        assert Contact.query.filter_by(name='ERR ett oo').count() == 0

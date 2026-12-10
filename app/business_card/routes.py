@@ -211,6 +211,11 @@ def api_upload():
             'business card %s: the reader failed — %s',
             fs.filename, result['error'])
     _industry_from_account(extracted, result.get('confidence') or {})
+    # CRM-SCAN-03: logo fragments off before the reviewer sees them.
+    from app.services import card_guard
+    for _f in card_guard.FIELDS:
+        if isinstance(extracted.get(_f), str) and extracted.get(_f):
+            extracted[_f] = card_guard.strip_noise(extracted[_f], _f)
     dup = find_duplicates(extracted, db)
 
     row = BusinessCardImport(
@@ -237,6 +242,7 @@ def api_upload():
         payload['back_image_url'] = url_for('business_card.card_image',
                                             card_id=row.id, side='back')
     payload['people'] = _people_like(extracted)
+    payload['problems'] = card_guard.problems(extracted)
     return jsonify(ok=True, card=payload)
 
 
@@ -475,6 +481,15 @@ def api_save(card_id):
         email=(fields.get('email') or '').strip())
     if _refusal:
         return _refusal
+
+    # CRM-SCAN-03: nothing that reads as misread is saved silently. The
+    # reviewer either corrects it or says, on purpose, that it is right.
+    from app.services import card_guard
+    _problems = card_guard.problems(fields) if choice == 'new' else []
+    if _problems and not data.get('confirm_problems'):
+        return jsonify(ok=False, problems=_problems,
+                       error='Some fields look misread. Correct them, or '
+                             'press Save anyway if they are right.'), 409
 
     if choice == 'new' and not data.get('confirm_duplicate'):
         # Duplicates were shown at upload, but the reviewer edits the

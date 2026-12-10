@@ -511,10 +511,11 @@
     </select>`;
   }
 
-  async function save(choice, confirmDuplicate){
+  async function save(choice, confirmDuplicate, confirmProblems){
     if (!currentCard) return;
     const body = {fields: collectFields(), choice};
     if (confirmDuplicate) body.confirm_duplicate = true;
+    if (confirmProblems) body.confirm_problems = true;
     if (choice === 'link'){
       if (!linkAccountId && !linkContactId){
         $('save-msg').textContent='Pick at least one duplicate to link to.';
@@ -527,6 +528,23 @@
       {method:'POST', headers:{'Content-Type':'application/json'},
        body: JSON.stringify(body)});
     const j = await r.json();
+    if (!j.ok && j.problems){
+      /* CRM-SCAN-03: fields that read as misread, named one by one,
+         and marked on the form. Saving again says they are right. */
+      (j.problems || []).forEach(p => {
+        const el = $('f_' + p.field);
+        if (el) el.style.outline = '2px solid #DC2626';
+      });
+      $('save-msg').innerHTML = '<b>' + escHtml(j.error) + '</b><ul>'
+        + j.problems.map(p => '<li>' + escHtml(p.message) + '</li>').join('')
+        + '</ul><button class="btn" id="btn-problems-anyway">Save anyway — these are right</button>';
+      $('save-msg').style.display = 'block';
+      const go = $('btn-problems-anyway');
+      if (go) go.onclick = () => save(choice, confirmDuplicate, true);
+      const first = $('f_' + (j.problems[0] || {}).field);
+      if (first) first.scrollIntoView({block: 'center'});
+      return;
+    }
     if (!j.ok){
       /* 409: somebody on file looks like this card. The matches are
          shown — above, where the reviewer is already looking — and
@@ -540,7 +558,7 @@
           + 'a different person</button>';
         $('save-msg').style.display = 'block';
         const anyway = $('btn-anyway');
-        if (anyway) anyway.onclick = () => save(choice, true);
+        if (anyway) anyway.onclick = () => save(choice, true, confirmProblems);
         return;
       }
       $('save-msg').textContent = j.error || 'Save failed';
