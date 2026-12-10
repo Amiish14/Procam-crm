@@ -2255,8 +2255,11 @@ window.CRM = window.CRM || {};
    from the header.  The scope is pinned: lead lists, the dashboard and
    the counts all read mailbox-sourced leads only.
    To show historical imports and manually entered leads again, change
-   this to 'all' — the server still honours both values. */
-CRM.dataScope = 'mailbox';
+   this to 'all' — the server still honours both values.
+   UAT 10 Dec (Nilesh): every source. Leads made with New Lead or
+   imported were missing from My Leads, the Overview and the counts
+   (#12837; 35 of 236 Hitachi leads showed). */
+CRM.dataScope = 'all';
 /* Kept as no-ops: older code paths and any cached page may still call
    these, and a missing function would throw mid-render. */
 CRM.setDataScope = function(){};

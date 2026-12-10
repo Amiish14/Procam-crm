@@ -17,3 +17,9 @@ def test_my_leads_draws_only_the_newest_reply():
     page = open(os.path.join(_ROOT, 'templates', 'app.html')).read()
     i = page.index('async function rLeads(){')
     assert 'if(mySeq!==window._rLeadsSeq)return;' in page[i:i + 1200]
+
+
+def test_lists_read_every_lead_source():
+    page = open(os.path.join(_ROOT, 'templates', 'app.html')).read()
+    assert "CRM.dataScope = 'all';" in page
+    assert "CRM.dataScope = 'mailbox';" not in page
