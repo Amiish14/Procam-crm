@@ -146,7 +146,7 @@ def api_filters():
         for k, tile, chip, note in wf.describe()],
         tiles=list(wf.TILE_KEYS), chips=list(wf.CHIP_KEYS),
         overview=list(wf.OVERVIEW_KEYS),
-        modes=list(lead_mode.MODES), mode_vertical=lead_mode.VERTICAL)
+        modes=list(lead_mode.MODES), mode_vertical=lead_mode.screen_vertical())
 
 
 def _refused(exc):

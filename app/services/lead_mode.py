@@ -56,9 +56,24 @@ def normalise(value):
     return _BY_LOWER.get(probe) or _ALIASES.get(probe)
 
 
+def screen_vertical():
+    """The vertical whose leads are asked for a mode, by its managed name.
+
+    UAT 10 Dec: the remap moved Freight Forwarding leads to the managed
+    vertical it maps to (Project Freight), so a check on the old name
+    alone hid the Sea/Air field and blanked the mode on the next save.
+    """
+    try:
+        from app.services import vertical_heads
+        return vertical_heads.official(VERTICAL) or VERTICAL
+    except Exception:                                     # noqa: BLE001
+        return VERTICAL
+
+
 def applies_to(vertical):
     """Whether a lead in this vertical is asked for a mode."""
-    return (vertical or '').strip().lower() == VERTICAL.lower()
+    v = (vertical or '').strip().lower()
+    return bool(v) and v in {VERTICAL.lower(), screen_vertical().lower()}
 
 
 def from_vertical(old_vertical):

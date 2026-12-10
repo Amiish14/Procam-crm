@@ -4889,7 +4889,7 @@ def _dashboard_summary_payload(leads, allowed_codes, today):
     options = {
         'verticals':  sorted({l.procam_vertical for l in leads if l.procam_vertical}),
         'modes':         list(_lead_mode_mod().MODES),
-        'mode_vertical': _lead_mode_mod().VERTICAL,
+        'mode_vertical': _lead_mode_mod().screen_vertical(),
         'industries': sorted({l.industry for l in leads if l.industry}),
         'states':     sorted({l.state for l in leads if l.state}),
         'stages':     STAGES_ALL,

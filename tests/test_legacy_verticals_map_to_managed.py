@@ -85,3 +85,19 @@ def test_the_remap_script_dry_run_then_apply_then_undo(heads, tmp_path,
 def test_managed_lists_only_the_headed_verticals(heads):
     with flask_app.app_context():
         assert vh.managed() == ['ZV Heavy Transport', 'ZV Project Freight']
+
+
+def test_the_mode_follows_freight_forwarding_to_its_managed_name(heads):
+    from app.services import lead_mode
+    from app.models.email_admin import VerticalAlias
+    with flask_app.app_context():
+        db.session.add(VerticalAlias(alias='freight forwarding',
+                                     vertical='ZV Project Freight'))
+        db.session.commit()
+        vh.cache_clear()
+        managed = vh.official('Freight Forwarding')
+        assert managed == 'ZV Project Freight'
+        assert lead_mode.applies_to('Freight Forwarding')
+        assert lead_mode.applies_to(managed)
+        assert lead_mode.screen_vertical() == managed
+        assert not lead_mode.applies_to('')
