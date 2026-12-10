@@ -95,7 +95,13 @@ def panel_page(lead_id):
         return render_template('lead_v2/refused.html',
                                guide=body['guide']), status
     data = lead_flow.panel(lead, is_admin=_is_admin())
+    # UAT 9 Dec: a merged lead said nothing about it. Both ends say so.
+    from app import Lead as _L
+    merged_in = [x.id for x in _L.query.filter(_L.merged_into_id == lead.id)
+                 .order_by(_L.id).all()]
     return render_template('lead_v2/panel.html', lead=lead, p=data,
+                           merged_into=getattr(lead, 'merged_into_id', None),
+                           merged_in=merged_in,
                            may_edit=_may_edit(lead),
                            seen=bool(getattr(lead, 'popup_seen_by',
                                              False)))

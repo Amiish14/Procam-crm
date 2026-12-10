@@ -35,6 +35,18 @@
   </div>
   {% endif %}
 
+  {% if merged_into %}
+  <div class="lf-merged" style="background:#fff4e0;border:1px solid #f0c36d;border-radius:8px;padding:8px 12px;margin-bottom:10px">
+    Duplicate — merged into <a href="{{ url_for('lead_v2.panel_page', lead_id=merged_into) }}">#{{ merged_into }}</a>. Work on that lead.
+  </div>
+  {% endif %}
+  {% if merged_in %}
+  <div class="lf-merged" style="background:#eef6ff;border:1px solid #9cc3ef;border-radius:8px;padding:8px 12px;margin-bottom:10px">
+    Duplicates merged into this lead:
+    {% for m in merged_in %}<a href="{{ url_for('lead_v2.panel_page', lead_id=m) }}">#{{ m }}</a>{{ ', ' if not loop.last }}{% endfor %}
+  </div>
+  {% endif %}
+
   <!-- ── header ─────────────────────────────────────────────── -->
   <div class="lf-head">
     <div class="lf-who">
