@@ -37,8 +37,10 @@ from app import Lead, STAGES_TERMINAL, app, db              # noqa: E402
 UNDO_DIR = os.path.expanduser('~/undo')
 
 
-def plan():
-    """[(lead, old, new)] for open leads whose vertical changes."""
+def plan(include_closed=False):
+    """[(lead, old, new)] for leads whose vertical changes (open only
+    unless include_closed: UAT 9 Dec found Lost/Won leads still on the
+    old names in filters)."""
     from app.services import vertical_heads as vh
     vh.cache_clear()
     heads, _ = vh._load()
@@ -46,7 +48,8 @@ def plan():
     q = Lead.query.filter(Lead.procam_vertical.isnot(None),
                           Lead.procam_vertical != '')
     for lead in q.order_by(Lead.id.asc()).all():
-        if (lead.stage or '') in STAGES_TERMINAL or getattr(lead, 'is_archived', False):
+        if not include_closed and ((lead.stage or '') in STAGES_TERMINAL
+                                   or getattr(lead, 'is_archived', False)):
             continue
         old = (lead.procam_vertical or '').strip()
         if old in heads:
@@ -64,6 +67,7 @@ def main(argv=None):
     ap.add_argument('--actor', default='')
     ap.add_argument('--undo', action='store_true')
     ap.add_argument('--batch', default='')
+    ap.add_argument('--include-closed', action='store_true')
     args = ap.parse_args(argv)
 
     with app.app_context():
@@ -86,7 +90,7 @@ def main(argv=None):
                 print('undone.')
             return 0
 
-        rows = plan()
+        rows = plan(include_closed=args.include_closed)
         counts = Counter((old, new or '(blank)') for _l, old, new in rows)
         print(f'{len(rows)} open lead(s) on an unmanaged vertical:')
         for (old, new), n in counts.most_common():
