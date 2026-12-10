@@ -316,6 +316,27 @@ def _like(value):
     return '%' + str(value or '').strip() + '%'
 
 
+def _phone_digits_like(value):
+    """A LIKE pattern for a phone fragment, digits only, or None.
+
+    CRM-SCAN-03 F: a part of a number typed in the search ("30012")
+    must find "98300-12345". The column is compared with its spaces,
+    dashes, dots, brackets and plus signs taken out, and the typed
+    text the same way. Fewer than four digits is too loose to search.
+    """
+    digits = re.sub(r'\D', '', str(value or ''))
+    if len(digits) > 10:
+        digits = digits[-10:]
+    return ('%' + digits + '%') if len(digits) >= 4 else None
+
+
+def _digits_only(col):
+    from sqlalchemy import func
+    for ch in (' ', '-', '+', '(', ')', '.', '/'):
+        col = func.replace(col, ch, '')
+    return col
+
+
 def _account_ids_for(company):
     """Accounts whose name OR alias matches — reusing the matcher.
 
@@ -393,8 +414,9 @@ def _contact_rows(f, sc):
     if f.get('email'):
         q = q.filter(Contact.email.ilike(_like(f['email'])))
     if f.get('phone'):
-        tail = _like(f['phone'][-5:])
-        q = q.filter(or_(Contact.mobile.like(tail), Contact.phone.like(tail)))
+        tail = _phone_digits_like(f['phone']) or _like(f['phone'])
+        q = q.filter(or_(_digits_only(Contact.mobile).like(tail),
+                         _digits_only(Contact.phone).like(tail)))
     if f['company']:
         ids = _account_ids_for(f['company'])
         clause = [Contact.company.ilike(_like(f['company']))]
@@ -434,8 +456,9 @@ def _lead_rows(f, sc):
     if f.get('email'):
         q = q.filter(Lead.email.ilike(_like(f['email'])))
     if f.get('phone'):
-        tail = _like(f['phone'][-5:])
-        q = q.filter(or_(Lead.phone.like(tail), Lead.phone2.like(tail)))
+        tail = _phone_digits_like(f['phone']) or _like(f['phone'])
+        q = q.filter(or_(_digits_only(Lead.phone).like(tail),
+                         _digits_only(Lead.phone2).like(tail)))
     if f['company']:
         ids = _account_ids_for(f['company'])
         clause = [Lead.company.ilike(_like(f['company']))]
@@ -644,6 +667,11 @@ def query_kind(text):
     if not text:
         return ''
     if '@' in text and _EMAIL_RE.match(text):
+        return 'email'
+    # CRM-SCAN-03 F: part of an address — "ravi@", "@tata",
+    # "tatasteel.com" — is looked up on the email column, as a part.
+    if ' ' not in text and ('@' in text or re.fullmatch(
+            r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}', text)):
         return 'email'
     if not re.search(r'[A-Za-z]', text) \
             and len(re.sub(r'\D', '', text)) >= 6:
