@@ -225,6 +225,14 @@ def api_proposals():
     rows, total, counts = proposals(limit=min(max(limit, 1), 200),
                                     vertical=(vertical or '').strip(),
                                     offset=offset, with_counts=True)
+    if not total and vertical and request.args.get('vertical') is None:
+        # UAT 9 Dec: the default (the viewer's own vertical) had nothing
+        # waiting, so the page said "Nothing waiting" while the dropdown
+        # showed 431. Fall back to every vertical.
+        vertical = ''
+        rows, total, counts = proposals(limit=min(max(limit, 1), 200),
+                                        vertical='', offset=offset,
+                                        with_counts=True)
     return jsonify(ok=True, rows=rows, count=len(rows), total=total,
                    offset=offset, vertical=vertical or '',
                    counts=counts,
