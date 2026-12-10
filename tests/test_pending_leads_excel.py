@@ -108,3 +108,11 @@ def test_lost_with_a_reason_closes_through_the_close_door():
         from app import Lead
         got = db.session.get(Lead, lid)
         assert got.stage == 'Lost' and got.lost_reason.startswith(reason)
+
+
+def test_the_page_fetches_the_file_and_names_people_only():
+    c = _client()
+    html = c.get('/pending-excel').get_data(as_text=True)
+    assert "fetch(crmUrl('/pending-excel/download?owner='" in html
+    assert 'id="pxDlMsg"' in html
+    assert f'({OWNER})</option>' not in html
