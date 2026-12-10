@@ -317,3 +317,14 @@ def official(raw):
     if not value or not is_mapped(value):
         return ''
     return master_vertical(value)
+
+
+def managed():
+    """The verticals somebody heads, for every picker and filter.
+
+    UAT 9 Dec: the New Lead form and the Overview filter listed every
+    value ever saved on a lead (Heavy Cargo, Customs, Air Freight ...),
+    because the list was read off the leads. [] when nothing is set up.
+    """
+    heads, _aliases = _load()
+    return sorted(v for v in heads if v and v != FALLBACK_VERTICAL)

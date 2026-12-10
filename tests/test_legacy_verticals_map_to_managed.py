@@ -80,3 +80,8 @@ def test_the_remap_script_dry_run_then_apply_then_undo(heads, tmp_path,
                            '--actor', 'TESTER']) == 0
         db.session.refresh(a)
         assert a.procam_vertical == 'ZV Heavy Cargo'
+
+
+def test_managed_lists_only_the_headed_verticals(heads):
+    with flask_app.app_context():
+        assert vh.managed() == ['ZV Heavy Transport', 'ZV Project Freight']

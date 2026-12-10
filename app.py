@@ -5122,8 +5122,12 @@ def api_dashboard_options():
         # Own scope sees only themselves (their own emp_code, which they know).
         my_code = session.get('emp_code')
         pic_list = [p for p in pic_list if p['emp_code'] == my_code]
+    from app.services import vertical_heads as _vh_opts
+    _managed = _vh_opts.managed()
     return jsonify({
-        'verticals':  sorted({v[0] for v in db.session.query(Lead.procam_vertical)
+        # The managed verticals (Admin > Vertical heads); the values on
+        # old leads only when nothing is set up there yet.
+        'verticals':  _managed or sorted({v[0] for v in db.session.query(Lead.procam_vertical)
                               .filter(Lead.procam_vertical.isnot(None)).distinct()}),
         'industries': sorted({v[0] for v in db.session.query(Lead.industry)
                               .filter(Lead.industry.isnot(None)).distinct()}),
