@@ -38,3 +38,32 @@ def test_only_old_untouched_open_leads_are_picked():
             Lead.query.filter(Lead.company.like('ZS %')).delete(
                 synchronize_session=False)
             db.session.commit()
+
+
+def test_undo_puts_back_a_cleared_follow_up_date():
+    from datetime import date
+    from app.services import bulk_log
+    with flask_app.app_context():
+        db.create_all()
+        lead = Lead(company='ZS undo', stage='Quoted',
+                    followup_date=date(2026, 12, 7))
+        db.session.add(lead)
+        db.session.commit()
+        with bulk_log.batch('zs.undo.test', actor='ZACT') as log:
+            log.set(lead, 'stage', 'Lost')
+            log.set(lead, 'followup_date', None)
+            name = log.name
+        db.session.commit()
+        try:
+            restored, skipped, problems = bulk_log.undo(name, actor='ZACT')
+            db.session.commit()
+            assert (restored, skipped) == (2, 0), problems
+            back = db.session.get(Lead, lead.id)
+            assert back.followup_date == date(2026, 12, 7)
+            assert back.stage == 'Quoted'
+        finally:
+            from app.models.cockpit02 import BulkChangeLog
+            BulkChangeLog.query.filter(BulkChangeLog.batch == name).delete()
+            Lead.query.filter(Lead.company.like('ZS %')).delete(
+                synchronize_session=False)
+            db.session.commit()

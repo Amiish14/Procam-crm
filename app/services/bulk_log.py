@@ -192,6 +192,17 @@ def _model_for(entity_type):
     return known.get(entity_type)
 
 
+def _sample_of(model, field):
+    """A value of the column's own type, or None when it cannot tell."""
+    try:
+        kind = model.__table__.columns[field].type.python_type
+    except Exception:                                     # noqa: BLE001
+        return None
+    samples = {datetime: datetime(2000, 1, 1), date: date(2000, 1, 1),
+               bool: False, int: 0, float: 0.0, Decimal: Decimal(0)}
+    return samples.get(kind)
+
+
 def undo(name, *, actor=None, limit=None):
     """Put a batch back. Returns (restored, skipped, problems).
 
@@ -228,7 +239,12 @@ def undo(name, *, actor=None, limit=None):
                 f'changed since (now {_as_text(now)!r})')
             skipped += 1
             continue
-        back = None if row.was_null else _from_text(row.old_value, now)
+        # The value now is the cue to the column's type -- unless the
+        # batch emptied it (a follow-up date cleared on close), when the
+        # column itself is asked. 10 Dec: a cleared DATE came back as a
+        # string and SQLite refused the whole undo.
+        like = now if now is not None else _sample_of(model, row.field)
+        back = None if row.was_null else _from_text(row.old_value, like)
         try:
             setattr(obj, row.field, back)
         except Exception as exc:                          # noqa: BLE001
