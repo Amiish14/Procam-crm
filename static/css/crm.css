@@ -1096,7 +1096,10 @@ tbody tr[onclick]:hover td{ background:var(--p-surface-2); }
   .lf-kv b{text-align:left}
   .lf-t{display:block;overflow-x:auto}
   .lf-foot .btn{width:100%}
-  .lf-menu{left:auto;right:0}
+  .lf-foot{flex-wrap:wrap}
+  .lf-more{width:100%}
+  .lf-more summary{width:100%;box-sizing:border-box;text-align:center}
+  .lf-menu{left:0;right:0;min-width:0}
 }
 
 /* The shared top bar is a 56px row that does not wrap, so on a

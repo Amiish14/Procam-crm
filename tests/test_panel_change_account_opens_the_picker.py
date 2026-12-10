@@ -23,6 +23,16 @@ def test_change_account_goes_to_the_picker():
     assert 'id="lfAcct"' in body
     assert "/account/suggest?q=" in body
     assert "/account/link'" in body
+    assert "prompt('Link this lead" not in body, 'the reason is asked in the box'
+    assert 'id="lfAcctWhy"' in body
+
+
+def test_change_owner_opens_a_picker_on_the_panel():
+    lid, body = _panel()
+    assert 'onclick="lfChangeOwner()"' in body
+    assert "function lfChangeOwner(){ lfPickOpen('owner'); }" in body
+    assert 'reassignment_reason: why' in body
+    assert "location.href = crmUrl('/app?lead=' + LEAD_ID);" not in body
     assert "lfAct('tab','summary')\">\n          Change account" not in body
 
 

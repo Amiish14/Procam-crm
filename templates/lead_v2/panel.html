@@ -354,52 +354,95 @@ function lfAct(action, target){
    Summary tab (a no-op there), and a hop to the main screen did not
    open the picker (UAT 9 Dec). The picker is here, on the panel: type,
    pick, give a reason; the same link call the main screen uses. */
-function lfChangeAccount(){
-  var box = document.getElementById('lfAcct');
-  box.style.display = 'block';
-  document.getElementById('lfAcctQ').focus();
+function lfChangeAccount(){ lfPickOpen('account'); }
+function lfChangeOwner(){ lfPickOpen('owner'); }
+
+/* One box for both pickers (UAT 10 Dec: Change owner left the lead;
+   the reason was a browser pop-up). Type, pick a row, give the reason
+   here, then Save. */
+var LF_PICK = {mode: '', id: null, t: null, people: null};
+function lfPickOpen(mode){
+  var more = document.querySelector('.lf-more'); if (more) more.open = false;
+  LF_PICK.mode = mode; LF_PICK.id = null;
+  document.getElementById('lfAcctTitle').textContent =
+    mode === 'owner' ? 'Change owner' : 'Change account';
+  var q = document.getElementById('lfAcctQ');
+  q.value = ''; q.placeholder = mode === 'owner'
+    ? 'Search people by name' : 'Search accounts by name, alias, domain';
+  document.getElementById('lfAcctWhy').value = '';
+  document.getElementById('lfAcctChosen').textContent = 'Nothing picked yet.';
+  document.getElementById('lfAcctErr').textContent = '';
+  document.getElementById('lfAcct').style.display = 'block';
+  q.focus();
   lfAcctFind();
 }
-var LF_ACCT_T = null;
 function lfAcctFind(){
-  clearTimeout(LF_ACCT_T);
-  LF_ACCT_T = setTimeout(function(){
+  clearTimeout(LF_PICK.t);
+  LF_PICK.t = setTimeout(function(){
     var q = document.getElementById('lfAcctQ').value.trim();
-    fetch(crmUrl('/api/leads/' + LEAD_ID + '/account/suggest?q='
-                 + encodeURIComponent(q)))
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        var list = document.getElementById('lfAcctList');
-        if (!d || !d.ok){ list.textContent = (d && d.error) || 'Refused.'; return; }
-        if (!d.rows.length){ list.textContent = 'No account matches. Create it from Accounts first.'; return; }
-        list.innerHTML = d.rows.map(function(r){
-          return '<button type="button" class="lf-acct-row" data-id="' + r.account_id
-            + '">' + esc(r.name) + ' <span class="muted">' + esc(r.owner_name || '')
-            + (r.vertical ? ' · ' + esc(r.vertical) : '') + '</span></button>';
-        }).join('');
-        list.querySelectorAll('.lf-acct-row').forEach(function(b){
-          b.onclick = function(){ lfAcctLink(+b.dataset.id, b.textContent); };
-        });
-      }).catch(function(){ lfSay('Could not reach the server.'); });
+    (LF_PICK.mode === 'owner' ? lfPeople(q) : lfAccounts(q)).then(function(rows){
+      var list = document.getElementById('lfAcctList');
+      if (rows === null) { list.textContent = 'Could not load the list.'; return; }
+      if (!rows.length){ list.textContent = LF_PICK.mode === 'owner'
+          ? 'Nobody matches.' : 'No account matches. Create it from Accounts first.'; return; }
+      list.innerHTML = rows.map(function(r, i){
+        return '<button type="button" class="lf-acct-row" data-i="' + i + '">'
+          + esc(r.label) + (r.meta ? ' <span class="muted">' + esc(r.meta) + '</span>' : '')
+          + '</button>';
+      }).join('');
+      list.querySelectorAll('.lf-acct-row').forEach(function(b){
+        b.onclick = function(){
+          var r = rows[+b.dataset.i];
+          LF_PICK.id = r.id;
+          document.getElementById('lfAcctChosen').textContent = 'Picked: ' + r.label;
+          document.getElementById('lfAcctWhy').focus();
+        };
+      });
+    });
   }, 250);
 }
-function lfAcctLink(id, name){
-  var why = prompt('Link this lead to ' + name.trim() + '?\nReason (required):') || '';
-  if (!why.trim()) return;
-  fetch(crmUrl('/api/leads/' + LEAD_ID + '/account/link'), {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({account_id: id, reason: why.trim()})
-  }).then(function(r){ return r.json(); }).then(function(d){
-    if (d.ok) { location.reload(); return; }
-    lfSay(d.error || 'Refused.');
-  }).catch(function(){ lfSay('Could not reach the server.'); });
+function lfAccounts(q){
+  return fetch(crmUrl('/api/leads/' + LEAD_ID + '/account/suggest?q=' + encodeURIComponent(q)))
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (!d || !d.ok) return null;
+      return d.rows.map(function(r){
+        return {id: r.account_id, label: r.name,
+                meta: [r.owner_name, r.vertical].filter(Boolean).join(' · ')};
+      });
+    }).catch(function(){ return null; });
+}
+function lfPeople(q){
+  var got = LF_PICK.people ? Promise.resolve(LF_PICK.people)
+    : fetch(crmUrl('/api/dashboard/options')).then(function(r){ return r.json(); })
+        .then(function(d){ LF_PICK.people = (d && d.pic) || []; return LF_PICK.people; });
+  return got.then(function(all){
+    var w = q.toLowerCase();
+    return all.filter(function(p){ return !w || (p.name || '').toLowerCase().indexOf(w) !== -1; })
+      .slice(0, 40).map(function(p){ return {id: p.emp_code, label: p.name, meta: ''}; });
+  }).catch(function(){ return null; });
+}
+function lfPickSave(){
+  var err = document.getElementById('lfAcctErr');
+  var why = document.getElementById('lfAcctWhy').value.trim();
+  if (!LF_PICK.id) { err.textContent = 'Pick one from the list first.'; return; }
+  if (!why) { err.textContent = 'Give the reason.'; document.getElementById('lfAcctWhy').focus(); return; }
+  var req = LF_PICK.mode === 'owner'
+    ? fetch(crmUrl('/api/leads/' + LEAD_ID), {method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({assigned_to: LF_PICK.id, reassignment_reason: why})})
+    : fetch(crmUrl('/api/leads/' + LEAD_ID + '/account/link'), {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({account_id: LF_PICK.id, reason: why})});
+  req.then(function(r){ return r.json().then(function(d){ return [r.ok, d]; }); })
+    .then(function(x){
+      var ok = x[0], d = x[1] || {};
+      if (ok && d.ok !== false && !d.error) { location.reload(); return; }
+      err.textContent = (typeof d.error === 'string' ? d.error : '') || 'Refused.';
+    }).catch(function(){ err.textContent = 'Could not reach the server.'; });
 }
 function lfAcctClose(){ document.getElementById('lfAcct').style.display = 'none'; }
 function esc(t){ var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
-function lfChangeOwner(){
-  lfSay('Opening the lead…');
-  location.href = crmUrl('/app?lead=' + LEAD_ID);
-}
 
 function lfSeen(){
   const note = document.getElementById('lfNote');
@@ -416,13 +459,21 @@ function lfHowto(){
   showGuide('HOW_THIS_WORKS', {lead_id: LEAD_ID, page: 'lead'});
 }
 </script>
-<div id="lfAcct" style="display:none;position:fixed;inset:10% 0 auto 0;margin:auto;max-width:480px;background:#fff;border:1px solid #ccc;border-radius:10px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.2);z-index:50">
+<div id="lfAcct" style="display:none;position:fixed;top:8%;left:0;right:0;margin:auto;max-width:480px;width:calc(100% - 24px);box-sizing:border-box;background:#fff;border:1px solid #ccc;border-radius:10px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.2);z-index:50">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-    <strong>Change account</strong>
+    <strong id="lfAcctTitle">Change account</strong>
     <button type="button" onclick="lfAcctClose()" aria-label="Close">✕</button>
   </div>
-  <input id="lfAcctQ" type="text" placeholder="Search accounts by name, alias, domain" oninput="lfAcctFind()" style="width:100%;padding:7px;box-sizing:border-box">
-  <div id="lfAcctList" style="max-height:300px;overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:4px"></div>
+  <input id="lfAcctQ" type="text" oninput="lfAcctFind()" style="width:100%;padding:7px;box-sizing:border-box">
+  <div id="lfAcctList" style="max-height:240px;overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:4px"></div>
+  <div id="lfAcctChosen" class="muted" style="margin-top:8px"></div>
+  <label for="lfAcctWhy" style="display:block;margin-top:8px">Reason <span style="color:#b00">*</span></label>
+  <input id="lfAcctWhy" type="text" style="width:100%;padding:7px;box-sizing:border-box">
+  <div id="lfAcctErr" style="color:#b00;min-height:1.2em;margin-top:4px"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+    <button type="button" class="btn lf-ghost" onclick="lfAcctClose()">Cancel</button>
+    <button type="button" class="btn" onclick="lfPickSave()">Save</button>
+  </div>
 </div>
 </body>
 </html>
