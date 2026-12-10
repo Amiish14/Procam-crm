@@ -3308,7 +3308,11 @@ function refreshCurrentInbox(){
 async function rLeads(){
   const s=(g('lS')?.value||'').toLowerCase(),st=g('lSt')?.value||'',v=g('lV')?.value||'',
         rel=g('lRel')?.value||'', ct=g('lCt')?.value||'', ci=g('lCi')?.value||'';
+  /* UAT 10 Dec: typing "ZZ DEMO" left every row; an older, slower reply
+     (the page load's) drew last. Only the newest request may draw. */
+  const mySeq=(window._rLeadsSeq=(window._rLeadsSeq||0)+1);
   let leads=await api('/api/leads?'+qp({stage:st,vertical:v,q:s,relevance:rel,country:ct,city:ci,limit:300}));
+  if(mySeq!==window._rLeadsSeq)return;
   if(!Array.isArray(leads))leads=[];
   g('lCnt').textContent=leads.length+' leads';
   g('lTb').innerHTML=leads.length?leads.map((l,i)=>`<tr onclick="openLd(${l.id})">
@@ -3330,7 +3334,9 @@ async function rAll(){
   const s=(g('aS')?.value||'').toLowerCase(),st=g('aSt')?.value||'',as=g('aAsgn')?.value||'',v=g('aV')?.value||'',src=g('aSrc')?.value||'',
         rel=g('aRel')?.value||'', ct=g('aCt')?.value||'', ci=g('aCi')?.value||'',
         arch=g('aArch')?.value||'';
+  const mySeq=(window._rAllOldSeq=(window._rAllOldSeq||0)+1);
   let leads=await api('/api/leads?'+qp({stage:st,assigned:as,vertical:v,source:src,q:s,relevance:rel,country:ct,city:ci,archived:arch,limit:300}));
+  if(mySeq!==window._rAllOldSeq)return;
   if(!Array.isArray(leads))leads=[];
   g('aCnt').textContent=leads.length+' leads';
   g('aTb').innerHTML=leads.length?leads.map((l,i)=>`<tr onclick="openLd(${l.id})">
@@ -3589,8 +3595,9 @@ function modeOptions(current){
 function syncModeField(){
   const row = g('lModeRow'), vt = g('lVt');
   if (!row || !vt) return;
-  const shown = (vt.value || '').trim().toLowerCase()
-              === (MODE_VERTICAL || '').trim().toLowerCase();
+  const v = (vt.value || '').trim().toLowerCase();
+  const shown = !!v && (v === (MODE_VERTICAL || '').trim().toLowerCase()
+                        || v === 'freight forwarding');
   row.style.display = shown ? '' : 'none';
   if (!shown && g('lMode')) g('lMode').value = '';
 }

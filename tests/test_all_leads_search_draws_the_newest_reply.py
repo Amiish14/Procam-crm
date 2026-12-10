@@ -11,3 +11,9 @@ def test_only_the_newest_list_request_draws():
     body = page[i:i + 2500]
     assert 'var mySeq = (window._rAllSeq' in body
     assert 'if (mySeq !== window._rAllSeq) return;' in body
+
+
+def test_my_leads_draws_only_the_newest_reply():
+    page = open(os.path.join(_ROOT, 'templates', 'app.html')).read()
+    i = page.index('async function rLeads(){')
+    assert 'if(mySeq!==window._rLeadsSeq)return;' in page[i:i + 1200]
