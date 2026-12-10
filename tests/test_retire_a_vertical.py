@@ -42,3 +42,23 @@ def test_retire_refuses_without_targets_then_applies_and_undoes(
         vh.cache_clear()
         assert 'ZV Other' in vh.managed()
         assert db.session.get(Lead, ids[0]).procam_vertical == 'ZV Other'
+
+
+def test_rest_blank_sends_the_unnamed_leads_to_blank(heads, tmp_path,
+                                                     monkeypatch):
+    monkeypatch.setattr(retire, 'UNDO_DIR', str(tmp_path))
+    with flask_app.app_context():
+        db.session.add(VerticalHead(vertical='ZV Other', head_emp_code='ZH',
+                                    active=True))
+        a = Lead(company='ZV three', procam_vertical='ZV Other', stage='New')
+        b = Lead(company='ZV four', procam_vertical='ZV Other', stage='Lost')
+        db.session.add_all([a, b])
+        db.session.commit()
+        vh.cache_clear()
+        ids = (a.id, b.id)
+    assert retire.main(['--name', 'ZV Other', '--actor', 'ZACT', '--apply',
+                        '--rest-blank', '--move',
+                        f'{ids[0]}=ZV Heavy Transport']) == 0
+    with flask_app.app_context():
+        assert db.session.get(Lead, ids[0]).procam_vertical == 'ZV Heavy Transport'
+        assert db.session.get(Lead, ids[1]).procam_vertical == ''

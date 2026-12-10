@@ -57,7 +57,11 @@ def main(argv=None):
     ap.add_argument('--apply', action='store_true')
     ap.add_argument('--actor', default='')
     ap.add_argument('--move', default='')
+    ap.add_argument('--rest-blank', action='store_true',
+                    help='leads without a --move target get a blank '
+                         'vertical, for the head or admin to set')
     ap.add_argument('--undo', action='store_true')
+    ap.add_argument('--verbose', action='store_true')
     ap.add_argument('--batch', default='')
     args = ap.parse_args(argv)
 
@@ -101,15 +105,27 @@ def main(argv=None):
             db.func.lower(VerticalHead.vertical) == name.lower()).first()
         leads = leads_on(name)
         moves = parse_moves(args.move)
+        if args.rest_blank:
+            for l in leads:
+                moves.setdefault(l.id, '')
         managed = set(vh.managed()) - {head.vertical if head else name}
         print(f'head row: {"#%d active=%s head=%s" % (head.id, head.active, head.head_emp_code) if head else "none"}')
         print(f'{len(leads)} lead(s) on {name!r}:')
         for l in leads:
             to = moves.get(l.id, '?')
+            if args.rest_blank and not args.verbose and moves.get(l.id) == '':
+                continue
             print(f'  #{l.id:<6} {(l.stage or ""):<18} {(l.company or "")[:34]:<34} '
-                  f'{(l.project or "")[:40]:<40} -> {to}')
-        bad = [lid for lid, v in moves.items() if v not in managed]
+                  f'{(l.project or "")[:40]:<40} -> {to or "(blank)"}')
+        bad = [lid for lid, v in moves.items() if v and v not in managed]
         missing = [l.id for l in leads if l.id not in moves]
+        blank = [l for l in leads if moves.get(l.id) == '']
+        if blank:
+            from collections import Counter
+            by = Counter('open' if (l.stage or '') not in ('Lost', 'Won')
+                         else 'closed' for l in blank)
+            print(f'{len(blank)} more lead(s) -> (blank): {by["open"]} open, '
+                  f'{by["closed"]} closed (--verbose lists them)')
         if bad:
             print('NOT A MANAGED VERTICAL: ' + ', '.join(f'#{i}={moves[i]}' for i in bad))
         if missing:
