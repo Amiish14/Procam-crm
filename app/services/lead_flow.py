@@ -361,6 +361,8 @@ def history_of(lead, limit=80):
     """
     from app import (LeadActivity, LeadAssignmentHistory, LeadEmail,
                      LeadStageHistory)
+    # UAT 10 Dec: the panel history showed employee codes. Names.
+    from app.services.rfq_board import name_of as nm
 
     out = []
     for row in LeadStageHistory.query.filter_by(lead_id=lead.id).all():
@@ -368,21 +370,21 @@ def history_of(lead, limit=80):
                     'kind': 'stage',
                     'what': f'{row.from_stage or "—"} → '
                             f'{row.to_stage or "—"}',
-                    'who': row.changed_by or '',
+                    'who': nm(row.changed_by or ''),
                     'why': row.note or ''})
     for row in LeadAssignmentHistory.query.filter_by(
             lead_id=lead.id).all():
         out.append({'at': str(row.changed_at or '')[:16],
                     'kind': 'owner',
-                    'what': f'{row.from_primary or "nobody"} → '
-                            f'{row.to_primary or "nobody"}',
-                    'who': row.changed_by or '',
+                    'what': f'{nm(row.from_primary or "") or "nobody"} → '
+                            f'{nm(row.to_primary or "") or "nobody"}',
+                    'who': nm(row.changed_by or ''),
                     'why': row.note or ''})
     for row in LeadActivity.query.filter_by(lead_id=lead.id).all():
         out.append({'at': str(row.occurred_at or '')[:16],
                     'kind': (row.kind or 'activity'),
                     'what': row.subject or '',
-                    'who': row.performed_by or '', 'why': ''})
+                    'who': nm(row.performed_by or ''), 'why': ''})
     for row in LeadEmail.query.filter_by(lead_id=lead.id).all():
         out.append({'at': str(row.sent_or_received_at or '')[:16],
                     'kind': 'mail ' + (row.direction or ''),

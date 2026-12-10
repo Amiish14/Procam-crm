@@ -284,3 +284,13 @@ def test_the_trail_shows_a_name_beside_the_code():
     assert 'ev.actor_name || ev.actor' in page
     src = open(os.path.join(root, 'app', 'bulk_admin', 'routes.py')).read()
     assert "d['actor_name'] = name_of(" in src
+
+
+def test_the_archive_table_and_panel_history_show_names():
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    page = open(os.path.join(root, 'templates', 'bulk_admin', 'audit.html')).read()
+    assert 'name_of(r.performed_by)' in page
+    src = open(os.path.join(root, 'app', 'services', 'lead_flow.py')).read()
+    assert "'who': nm(row.changed_by or '')" in src
+    assert 'nm(row.from_primary or "")' in src

@@ -140,7 +140,9 @@ def audit_page():
     from app.models.audit import DeletionAudit
     rows = (DeletionAudit.query.order_by(DeletionAudit.id.desc())
             .limit(300).all())
+    from app.services.rfq_board import name_of
     return render_template('bulk_admin/audit.html', rows=rows,
+                           name_of=name_of,
                            can_see_events=can(AUDIT_PERM))
 
 

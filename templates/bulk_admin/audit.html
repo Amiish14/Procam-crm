@@ -106,7 +106,7 @@
         <div class="meta">{{ (r.snapshot or {}).get('project') or '' }}
           {% if (r.snapshot or {}).get('stage') %}· {{ r.snapshot.stage }}{% endif %}</div></td>
       <td>{{ r.reason or '—' }}</td>
-      <td>{{ r.performed_by }}</td>
+      <td>{{ name_of(r.performed_by) or '—' }}{% if r.performed_by and name_of(r.performed_by) != r.performed_by %}<div class="meta">{{ r.performed_by }}</div>{% endif %}</td>
       <td class="meta">{% for k, v in (r.linked or {}).items() %}{% if v %}{{ v }} {{ k.replace('_',' ') }}{% if not loop.last %}, {% endif %}{% endif %}{% endfor %}</td>
     </tr>
   {% endfor %}</tbody>
