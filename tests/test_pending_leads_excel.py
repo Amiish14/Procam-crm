@@ -129,3 +129,23 @@ def test_the_panel_notes_tab_shows_saved_notes():
         db.session.commit(); lid = lead.id
     body = _client().get(f'/leads/{lid}/panel').get_data(as_text=True)
     assert 'Excel update: seen' in body
+
+
+def test_a_save_mails_a_summary_of_what_changed(monkeypatch):
+    from app.services import notify
+    sent = []
+    monkeypatch.setattr(notify, 'send', lambda who, **kw: sent.append((who, kw))
+                        or {'emailed': True})
+    with flask_app.app_context():
+        lead = _lead(stage='New'); db.session.commit(); lid = lead.id
+    c = _client()
+    wb = _download(c); ws = wb['DATA']; r, col = _row_of(ws, lid)
+    when = (date.today() + timedelta(days=2)).isoformat()
+    ws.cell(row=r, column=col['New follow-up (YYYY-MM-DD)']).value = when
+    d = _upload(c, wb)
+    res = c.post('/pending-excel/apply', json={'token': d['token']}).get_json()
+    assert res['ok'] and res['mailed'] is True, res
+    assert len(sent) == 1                     # uploader is the owner: one mail
+    who, kw = sent[0]
+    assert kw['email'] and kw['in_app'] is False
+    assert f'follow-up {when}' in kw['email_html'] and str(lid) in kw['email_html']

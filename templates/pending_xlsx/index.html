@@ -109,7 +109,7 @@ function pxApply(){
       var box = document.getElementById('pxDone');
       if (!d.ok){ box.innerHTML = '<p class="px-bad">' + esc(d.error || 'Refused.') + '</p>'; }
       else {
-        box.innerHTML = '<p class="px-ok">' + d.applied.length + ' lead(s) updated.</p>' +
+        box.innerHTML = '<p class="px-ok">' + d.applied.length + ' lead(s) updated.' + (d.mailed ? ' A summary has been mailed to you.' : '') + '</p>' +
           (d.failed.length ? '<p class="px-bad">Not saved:</p><ul>' + d.failed.map(function(f){ return '<li>#' + esc(f.lead_id) + ' ' + esc(f.company) + ': ' + esc(f.error) + '</li>'; }).join('') + '</ul>' : '');
       }
       document.getElementById('pxDoneBox').style.display = 'block';

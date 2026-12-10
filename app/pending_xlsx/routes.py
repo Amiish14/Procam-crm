@@ -181,7 +181,8 @@ def apply():
                 ok_all = False
                 break
         (done if ok_all else failed).append(
-            {'lead_id': lid, 'company': co, 'error': why})
+            {'lead_id': lid, 'company': co, 'error': why,
+             'what': _what_changed(ch)})
     try:
         current_app.logger.info(
             'AUDIT pending_excel.apply by=%s owner=%s applied=%d failed=%d',
@@ -189,4 +190,63 @@ def apply():
         os.remove(path)
     except Exception:                                 # noqa: BLE001
         pass
-    return jsonify(ok=True, applied=done, failed=failed)
+    mailed = _mail_summary(data.get('owner'), done, failed)
+    return jsonify(ok=True, applied=done, failed=failed, mailed=mailed)
+
+
+def _what_changed(ch):
+    bits = []
+    if ch.get('stage'):
+        bits.append(f"stage {ch['stage']}"
+                    + (f" ({ch['lost_reason']})" if ch.get('lost_reason') else ''))
+    if ch.get('followup'):
+        bits.append(f"follow-up {ch['followup']}")
+    if ch.get('next_action'):
+        bits.append(f"next action: {ch['next_action']}")
+    if ch.get('assigned_to'):
+        bits.append('owner changed')
+    if ch.get('remark'):
+        bits.append(f"note: {ch['remark']}")
+    return '; '.join(bits)
+
+
+def _mail_summary(owner, done, failed):
+    """CRM-EXCEL-ROUNDTRIP-01 part 2: after a save, one mail to the
+    person who uploaded and (when different) the lead owner, listing
+    what changed and what did not. Never fails the save."""
+    from html import escape
+    from app.services import notify
+
+    if not done and not failed:
+        return False
+    def table(rows, last):
+        body = ''.join(
+            f'<tr><td>{r["lead_id"]}</td><td>{escape(str(r["company"] or ""))}</td>'
+            f'<td>{escape(str(r.get(last) or ""))}</td></tr>' for r in rows)
+        return ('<table border="1" cellpadding="4" cellspacing="0" '
+                'style="border-collapse:collapse;font-family:Arial;font-size:13px">'
+                f'<tr><th>Lead</th><th>Company</th><th>{"Updated" if last == "what" else "Not saved, why"}</th></tr>'
+                f'{body}</table>')
+    html = (f'<p>Your pending-leads Excel was saved in the CRM: '
+            f'{len(done)} lead(s) updated'
+            + (f', {len(failed)} not saved' if failed else '') + '.</p>')
+    if done:
+        html += table(done, 'what')
+    if failed:
+        html += '<p><b>Not saved — please correct these in the CRM:</b></p>' \
+            + table(failed, 'error')
+    title = (f'Pending leads Excel saved: {len(done)} updated'
+             + (f', {len(failed)} not saved' if failed else ''))
+    me = (session.get('emp_code') or '').upper()
+    sent = False
+    for who in dict.fromkeys([me, (owner or '').upper()]):
+        if not who:
+            continue
+        try:
+            res = notify.send(who, kind='pending_excel.summary', title=title,
+                              body=title, url='/pending-excel', email=True,
+                              email_html=html, in_app=False, dedupe=False)
+            sent = sent or bool(res.get('emailed') or res.get('queued'))
+        except Exception:                             # noqa: BLE001
+            current_app.logger.exception('pending_excel summary mail')
+    return sent
