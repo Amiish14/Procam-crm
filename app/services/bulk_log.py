@@ -179,9 +179,9 @@ def rows_of(name, *, pending_only=True):
 #: is how an undo writes to the wrong table.
 def _model_for(entity_type):
     import app.models.cockpit02                           # noqa: F401
-    from app import Company, Lead
+    from app import Company, Contact, Lead
 
-    known = {'Lead': Lead, 'Company': Company}
+    known = {'Lead': Lead, 'Company': Company, 'Contact': Contact}
     if entity_type in known:
         return known[entity_type]
     try:
