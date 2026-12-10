@@ -128,7 +128,7 @@ def test_saving_a_card_matches_an_existing_company(world):
     card_id = _card({'name': 'Siemens Contact', 'company': 'Siemens Ltd',
                      'email': 'siemens.contact@siemens.com'})
     r = _c().post(f'/api/business-cards/{card_id}/save',
-                  data=json.dumps({'choice': 'new',
+                  data=json.dumps({'choice': 'new', 'confirm_problems': True,
                                    'fields': {'name': 'Siemens Contact',
                                               'company': 'Siemens Ltd',
                                               'email': 'siemens.contact@siemens.com'}}),
@@ -149,7 +149,7 @@ def test_classifications_are_applied_on_save(world):
     card_id = _card({'name': 'A Rival', 'company': 'Rival Freight'})
     r = _c().post(f'/api/business-cards/{card_id}/save',
                   data=json.dumps({
-                      'choice': 'new',
+                      'choice': 'new', 'confirm_problems': True,
                       'fields': {'name': 'A Rival',
                                  'company': 'Rival Freight'},
                       'classifications': ['Competitor', 'Vendor']}),
@@ -166,7 +166,7 @@ def test_an_invented_classification_is_refused(world):
     card_id = _card({'name': 'X', 'company': 'Some Co'})
     r = _c().post(f'/api/business-cards/{card_id}/save',
                   data=json.dumps({
-                      'choice': 'new',
+                      'choice': 'new', 'confirm_problems': True,
                       'fields': {'name': 'X', 'company': 'Some Co'},
                       'classifications': ['Frenemy']}),
                   content_type='application/json')
@@ -179,7 +179,7 @@ def test_a_follow_up_creates_a_lead(world):
     card_id = _card({'name': 'Prospect Contact', 'company': 'New Prospect Ltd'})
     r = _c().post(f'/api/business-cards/{card_id}/save',
                   data=json.dumps({
-                      'choice': 'new',
+                      'choice': 'new', 'confirm_problems': True,
                       'fields': {'name': 'Prospect Contact',
                                  'company': 'New Prospect Ltd'},
                       'classifications': ['Customer'],
@@ -203,7 +203,7 @@ def test_saving_without_a_follow_up_creates_no_lead(world):
     """Not every card is a lead — filing a contact must stay possible."""
     card_id = _card({'name': 'Q Person', 'company': 'Quiet Co'})
     r = _c().post(f'/api/business-cards/{card_id}/save',
-                  data=json.dumps({'choice': 'new',
+                  data=json.dumps({'choice': 'new', 'confirm_problems': True,
                                    'fields': {'name': 'Q Person',
                                               'company': 'Quiet Co'}}),
                   content_type='application/json')
