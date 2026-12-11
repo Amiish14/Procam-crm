@@ -330,6 +330,23 @@ def _phone_digits_like(value):
     return ('%' + digits + '%') if len(digits) >= 4 else None
 
 
+def _name_or_mail(name_col, mail_col, text):
+    """UAT 11 Dec: "walchand" in the Name box must find the people
+    whose address is @walchand.com. One word of 3+ letters is looked
+    for in the name AND the email; two words are a name only."""
+    from sqlalchemy import or_
+    text = (text or '').strip()
+    if ' ' not in text and len(text) >= 3:
+        return or_(name_col.ilike(_like(text)), mail_col.ilike(_like(text)))
+    return name_col.ilike(_like(text))
+
+
+def _owner_name(code):
+    """UAT 11 Dec: the Owner column showed EMP3592024, not a name."""
+    from app.services import rfq_board
+    return rfq_board.name_of(code) if code else ''
+
+
 def _digits_only(col):
     from sqlalchemy import func
     for ch in (' ', '-', '+', '(', ')', '.', '/'):
@@ -410,7 +427,7 @@ def _contact_rows(f, sc):
 
     q = sc_mod.contacts(Contact.query, sc=sc)
     if f['name']:
-        q = q.filter(Contact.name.ilike(_like(f['name'])))
+        q = q.filter(_name_or_mail(Contact.name, Contact.email, f['name']))
     if f.get('email'):
         q = q.filter(Contact.email.ilike(_like(f['email'])))
     if f.get('phone'):
@@ -452,7 +469,7 @@ def _lead_rows(f, sc):
     # A lead with no person on it is not a person.
     q = q.filter(Lead.pic.isnot(None), Lead.pic != '')
     if f['name']:
-        q = q.filter(Lead.pic.ilike(_like(f['name'])))
+        q = q.filter(_name_or_mail(Lead.pic, Lead.email, f['name']))
     if f.get('email'):
         q = q.filter(Lead.email.ilike(_like(f['email'])))
     if f.get('phone'):
@@ -535,7 +552,7 @@ def _shape_contact(row, accounts):
         'phones': phones,
         'emails': _real_emails(row.email)[0],
         'system_emails': _real_emails(row.email)[1],
-        'owner': row.assigned_to or '',
+        'owner': _owner_name(row.assigned_to),
         'last_activity': str(row.created_at or '')[:10],
         'url': (f'/company/{account.id}' if account is not None else ''),
         'contact_id': row.id,
@@ -584,7 +601,7 @@ def _shape_lead(row, accounts):
         'phones': phones,
         'emails': _real_emails(row.email)[0],
         'system_emails': _real_emails(row.email)[1],
-        'owner': row.assigned_to or '',
+        'owner': _owner_name(row.assigned_to),
         'last_activity': str(getattr(row, 'updated_at', None)
                              or getattr(row, 'created_at', None) or '')[:10],
         'url': f'/?lead={row.id}',

@@ -35,3 +35,19 @@ def test_a_plain_name_is_still_a_name():
     assert ps.query_kind('Ravi Kumar') == 'name'
     assert ps.query_kind('R.K. Singh') == 'name'
     assert ps.query_kind('ravi') == 'name'
+
+
+def test_one_word_finds_the_email_domain_too():
+    _contact(name='ZT Domain Person', email='dp@ztwalchandx.example',
+             mobile='9000022222')
+    found = ps.search(name='ztwalchandx')
+    assert 'ZT Domain Person' in [r['person'] for r in found['rows']]
+
+
+def test_the_owner_is_a_name_not_a_code(monkeypatch):
+    from app.services import rfq_board
+    monkeypatch.setattr(rfq_board, 'name_of', lambda c: 'Owner Name' if c else '')
+    _contact(name='ZT Owned Person', email='op@ztowned.example',
+             mobile='9000033333')
+    for r in ps.search(name='ZT Owned Person')['rows']:
+        assert not r['owner'] or r['owner'] == 'Owner Name'
