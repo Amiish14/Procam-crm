@@ -42,7 +42,7 @@ def test_a_name_is_still_a_name():
     assert ps.query_kind('Ravi') == 'name'
     assert ps.query_kind('a@b.in') == 'email'
     assert ps.query_kind('+91 98200 11111') == 'phone'
-    assert ps.query_kind('12345') == 'name'      # too short to be a phone
+    assert ps.query_kind('1234') == 'name'       # too short to be a phone (5+ since 13-12)
 
 
 def test_the_result_opens_the_record_not_the_landing_redirect():

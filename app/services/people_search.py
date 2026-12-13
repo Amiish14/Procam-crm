@@ -677,8 +677,10 @@ _EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+$')
 def query_kind(text):
     """'email', 'phone' or 'name' — what was typed in the Name box.
 
-    A phone is six or more digits with nothing but spacing and
+    A phone is five or more digits with nothing but spacing and
     punctuation around them; anything with a letter is a name.
+    (13-12 UAT: the last five digits of a mobile found nobody when the
+    floor was six.)
     """
     text = (text or '').strip()
     if not text:
@@ -691,7 +693,7 @@ def query_kind(text):
             r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}', text)):
         return 'email'
     if not re.search(r'[A-Za-z]', text) \
-            and len(re.sub(r'\D', '', text)) >= 6:
+            and len(re.sub(r'\D', '', text)) >= 5:
         return 'phone'
     return 'name'
 

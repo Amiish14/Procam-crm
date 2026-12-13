@@ -51,3 +51,9 @@ def test_the_owner_is_a_name_not_a_code(monkeypatch):
              mobile='9000033333')
     for r in ps.search(name='ZT Owned Person')['rows']:
         assert not r['owner'] or r['owner'] == 'Owner Name'
+
+
+def test_the_last_five_digits_are_a_phone_search():
+    from app.services.people_search import query_kind
+    assert query_kind('48203') == 'phone'
+    assert query_kind('4820') == 'name'
