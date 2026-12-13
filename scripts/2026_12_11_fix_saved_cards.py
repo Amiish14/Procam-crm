@@ -76,12 +76,20 @@ def main():
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--apply', action='store_true')
     ap.add_argument('--actor', default='')
+    ap.add_argument('--cards', default='',
+                    help='only these card ids, e.g. 4,7,8 (13-12: the cleaner '
+                         'made 5, 9 and 11 worse, so those are fixed by hand)')
     args = ap.parse_args()
     if args.apply and not args.actor:
         print('--apply needs --actor')
         return 2
     with app.app_context():
         cards, changes, review = plan()
+        if args.cards:
+            only = {int(x) for x in args.cards.split(',') if x.strip().isdigit()}
+            changes = [c for c in changes if c[0] in only]
+            review = [r for r in review if r[0] in only]
+            print(f'limited to card(s) {sorted(only)}')
         print(f'{len(cards)} saved card(s); {len(changes)} value(s) to clean; '
               f'{len(review)} item(s) for a person to correct')
         for card_id, obj, field, old, new in changes:
