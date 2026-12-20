@@ -77,7 +77,8 @@
       {% if vendors %}
       <div style="margin-top:1rem;">
         <button type="submit" class="btn btn-primary">Save selection</button>
-        <span style="color:#9CA3AF;font-size:.8rem;margin-left:.5rem;">Ticked vendors are the ones this line will ask for a rate.</span>
+        <a class="btn" href="{{ url_prefix }}/rfq-line/{{ line.id }}/mails">Prepare mails →</a>
+        <span style="color:#9CA3AF;font-size:.8rem;margin-left:.5rem;">Ticked vendors are the ones this line will ask for a rate. Save before preparing mails.</span>
       </div>
       {% endif %}
     </form>

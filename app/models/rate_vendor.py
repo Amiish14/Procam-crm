@@ -126,6 +126,7 @@ class RateSourcingLineVendor(db.Model):
         index=True)
     #: selected -> sent -> responded (later increments drive the rest).
     status = db.Column(db.String(16), default='selected')
+    sent_at = db.Column(db.DateTime)
     created_by = db.Column(db.String(20))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

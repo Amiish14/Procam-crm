@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+{% include "_csrf_fetch.html" %}
+<title>Rate-request mails — Procam CRM</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/tokens.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/crm.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/ui.css?v={{ asset_v }}">
+<style>
+  .ml-card{border:1px solid #E5E7EB;border-radius:8px;margin:.8rem 0;overflow:hidden;}
+  .ml-head{background:#F9FAFB;padding:.5rem .8rem;display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;}
+  .ml-to{font-size:.9rem;}
+  .ml-subj{font-size:.82rem;color:#374151;padding:.4rem .8rem;border-bottom:1px solid #F1F2F4;}
+  .ml-body{padding:.8rem;font-size:.88rem;}
+  .ml-st{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.7rem;font-weight:600;}
+  .ml-st.selected{background:#EEF2FF;color:#3730A3;}
+  .ml-st.sent{background:#ECFDF5;color:#065F46;}
+  .ml-warn{color:#B45309;font-size:.8rem;}
+  .vm-flash{padding:.5rem .8rem;border-radius:6px;margin:.4rem 0;font-size:.88rem;}
+  .vm-flash.success{background:#ECFDF5;color:#065F46;border-left:4px solid #059669;}
+  .vm-flash.error{background:#FEF2F2;color:#991B1B;border-left:4px solid #DC2626;}
+</style>
+</head>
+<body class="rfq-page">
+{% include "_crm_topbar.html" %}
+<div class="rfq-ui">
+  <div class="rfq-hero">
+    <div>
+      <h1>Rate-request mails</h1>
+      <p style="color:#374151;font-size:.9rem;">One mail per selected vendor for
+        <b>{{ line.service }}</b>{% if line.origin or line.destination %} · <b>{{ line.origin or '?' }} → {{ line.destination or '?' }}</b>{% endif %}.
+        The client is not named in any of them.</p>
+    </div>
+    <div><a class="btn" href="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">← Pick vendors</a></div>
+  </div>
+
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="vm-flash {{ cat }}">{{ msg }}</div>
+  {% endfor %}
+
+  {% if mails %}
+  <section class="rfq-card">
+    <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/mails/send"
+          onsubmit="return confirm('Queue a rate request to each selected vendor with an email?');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-primary">Send to selected vendors</button>
+      <span style="color:#9CA3AF;font-size:.8rem;margin-left:.5rem;">Sends from tms@procamgroup.in. External-vendor sending depends on the CRM mail policy.</span>
+    </form>
+
+    {% for m in mails %}
+    <div class="ml-card">
+      <div class="ml-head">
+        <div class="ml-to">To: <b>{{ m.vendor.name }}</b>
+          {% if m.has_email %}&lt;{{ m.vendor.email }}&gt;{% else %}<span class="ml-warn">— no email on this vendor, will be skipped</span>{% endif %}
+        </div>
+        <span class="ml-st {{ m.pick.status }}">{{ m.pick.status }}{% if m.pick.sent_at %} · {{ m.pick.sent_at.strftime('%d-%m %H:%M') }}{% endif %}</span>
+      </div>
+      <div class="ml-subj">Subject: {{ m.subject }}</div>
+      <div class="ml-body">{{ m.html | safe }}</div>
+    </div>
+    {% endfor %}
+  </section>
+  {% else %}
+  <section class="rfq-card">
+    <p style="color:#888;padding:1.5rem;text-align:center;">No vendors selected for this line yet.
+      <a href="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">Pick vendors ↗</a></p>
+  </section>
+  {% endif %}
+</div>
+</body>
+</html>

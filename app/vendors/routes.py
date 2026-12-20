@@ -246,6 +246,118 @@ def line_vendor_save(line_id):
     return redirect(url_for('vendors.line_vendor_picker', line_id=line_id))
 
 
+def _rfq_vendor_mail(line, vendor):
+    """The RFQ mail for one vendor, with the client removed — a rate request
+    reveals the lane and cargo, never who the cargo is for. Returns
+    (subject, html). The RFQ's own T-series reference (vendor_crn) identifies
+    the enquiry without naming the customer."""
+    from flask import current_app
+    rfq = line.rfq if hasattr(line, 'rfq') else None
+    try:
+        from app.models.rfq import RFQ
+        rfq = RFQ.query.get(line.rfq_id)
+    except Exception:                                      # noqa: BLE001
+        rfq = None
+    from markupsafe import escape as _e
+    ref = (getattr(rfq, 'vendor_crn', None)
+           or f'RFQ-{line.rfq_id}') if rfq is not None else f'RFQ-{line.rfq_id}'
+    lane = f"{line.origin or '?'} → {line.destination or '?'}"
+    # Subject is plain text (not HTML); the HTML body escapes every value.
+    subject = f'Rate request — {line.service}: {lane} (Ref {ref})'
+    rows = []
+    rows.append(('Service', line.service or '—'))
+    rows.append(('Origin', line.origin or '—'))
+    rows.append(('Destination', line.destination or '—'))
+    rows.append(('Cargo', line.cargo or '—'))
+    if line.required_by:
+        rows.append(('Required by', str(line.required_by)))
+    if line.scope:
+        rows.append(('Scope', line.scope))
+    body_rows = ''.join(
+        f'<tr><td style="padding:4px 10px;color:#555;">{_e(k)}</td>'
+        f'<td style="padding:4px 10px;"><b>{_e(v)}</b></td></tr>' for k, v in rows)
+    html = (
+        f'<p>Dear {_e(vendor.name)},</p>'
+        f'<p>We have an enquiry on the lane below and would like your best '
+        f'rate. Kindly quote with validity and any inclusions/exclusions.</p>'
+        f'<table style="border-collapse:collapse;font-family:Arial,sans-serif;">'
+        f'{body_rows}</table>'
+        f'<p>Please quote against reference <b>{_e(ref)}</b>.</p>'
+        f'<p>Thank you.</p>')
+    return subject, html
+
+
+@bp.route('/rfq-line/<int:line_id>/mails')
+@_signed_in
+def line_mails_preview(line_id):
+    """Preview the one-mail-per-vendor rate requests for a line's selected
+    vendors, client removed, before anything is sent."""
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    line = RateSourcingLine.query.get(line_id)
+    if line is None:
+        abort(404)
+    picks = (RateSourcingLineVendor.query
+             .filter_by(rate_sourcing_line_id=line_id)
+             .order_by(RateSourcingLineVendor.id).all())
+    mails = []
+    for p in picks:
+        if p.vendor is None:
+            continue
+        subject, html = _rfq_vendor_mail(line, p.vendor)
+        mails.append({'pick': p, 'vendor': p.vendor,
+                      'subject': subject, 'html': html,
+                      'has_email': bool((p.vendor.email or '').strip())})
+    return render_template('rfq_line_mails.html', line=line, mails=mails)
+
+
+@bp.route('/rfq-line/<int:line_id>/mails/send', methods=['POST'])
+@_signed_in
+def line_mails_send(line_id):
+    """Queue one rate-request mail per selected vendor. External-vendor
+    sending depends on the CRM mail policy; recipients it does not allow are
+    reported, not forced."""
+    from app import db
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    from app.services import outbox
+    line = RateSourcingLine.query.get(line_id)
+    if line is None:
+        abort(404)
+    picks = (RateSourcingLineVendor.query
+             .filter_by(rate_sourcing_line_id=line_id).all())
+    sent, blocked, no_email = 0, 0, 0
+    for p in picks:
+        if p.vendor is None:
+            continue
+        email = (p.vendor.email or '').strip()
+        if not email:
+            no_email += 1
+            continue
+        subject, html = _rfq_vendor_mail(line, p.vendor)
+        row = outbox.enqueue(
+            to=email, subject=subject, html=html,
+            dedupe_key=f'rfq-rate-req:{line_id}:{p.vendor_id}',
+            event_key='rfq.rate_request',
+            entity_type='RateSourcingLine', entity_id=line_id)
+        if row is None:
+            blocked += 1   # mail policy did not allow this recipient
+        else:
+            p.status = 'sent'
+            p.sent_at = datetime.utcnow()
+            sent += 1
+    db.session.commit()
+    msg = f'{sent} rate request(s) queued.'
+    if no_email:
+        msg += f' {no_email} skipped (no email on the vendor).'
+    if blocked:
+        msg += (f' {blocked} not sent — the CRM mail policy does not allow '
+                f'those external recipients yet (enable vendor domains in the '
+                f'mail policy to send).')
+    flash(msg, 'success' if sent else 'error')
+    return redirect(url_for('vendors.line_mails_preview', line_id=line_id))
+
+
 @bp.route('/vendors/<int:vid>/restore', methods=['POST'])
 @_signed_in
 def vendor_restore(vid):

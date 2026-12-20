@@ -217,3 +217,30 @@ def test_chosen_vendor_is_shown_even_when_filtered_out():
     page = c.get(f'/rfq-line/{lid}/vendors?q=Beta').get_data(as_text=True)
     assert 'Alpha Carrier' in page
     assert f'value="{v1}" checked' in page
+
+
+def test_mail_preview_builds_one_client_free_mail_per_vendor():
+    c = _client()
+    with flask_app.app_context():
+        from app import db
+        from app.models.rfq import RFQ, RateSourcingLine
+        import uuid
+        rfq = RFQ(rfq_number='RFQ-' + uuid.uuid4().hex[:8],
+                  subject='Secret Customer enquiry')   # client-ish text
+        db.session.add(rfq)
+        db.session.commit()
+        line = RateSourcingLine(rfq_id=rfq.id, service='Ocean',
+                                origin='Nhava Sheva', destination='Rotterdam',
+                                cargo='2x40HC')
+        db.session.add(line)
+        db.session.commit()
+        lid = line.id
+        v1 = _mk_vendor('Carrier One', 'c1@x.test', 'shipping_line')
+    c.post(f'/rfq-line/{lid}/vendors', data={'vendor_ids': [str(v1)]},
+           follow_redirects=True)
+    page = c.get(f'/rfq-line/{lid}/mails').get_data(as_text=True)
+    # one mail addressed to the vendor, with the lane in the subject
+    assert 'Carrier One' in page
+    assert 'Nhava Sheva' in page and 'Rotterdam' in page
+    # the client/subject of the RFQ must NOT leak into the vendor mail
+    assert 'Secret Customer' not in page
