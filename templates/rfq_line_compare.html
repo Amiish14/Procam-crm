@@ -81,7 +81,7 @@
               <div style="color:#1D4ED8;font-size:.72rem;margin-top:2px;">Awarded over lowest — {{ p.award_reason }}</div>
               {% endif %}
               {% if p.reply_received_at %}
-              <div style="color:#065F46;font-size:.72rem;margin-top:2px;">✉ replied {{ p.reply_received_at.strftime('%d-%m %H:%M') }}{% if p.reply_subject %} · <span style="color:#6B7280;">{{ p.reply_subject[:60] }}</span>{% endif %}</div>
+              <div style="color:#065F46;font-size:.72rem;margin-top:2px;">✉ replied {{ p.reply_received_at | ist }}{% if p.reply_subject %} · <span style="color:#6B7280;">{{ p.reply_subject[:60] }}</span>{% endif %}</div>
               {% endif %}</td>
           <td>{{ p.status }}</td>
           <td>
@@ -102,7 +102,7 @@
                         onclick="useSuggest(this)"
                         data-rate="{{ sg.all_in if sg.all_in is not none else (sg.base_rate if sg.base_rate is not none else '') }}"
                         data-cur="{{ sg.currency or '' }}"
-                        data-rem="{{ sg.remarks or '' }}">Use these numbers</button>
+                        data-rem="{{ sg._rem or sg.remarks or '' }}">Use these numbers</button>
                 <span style="color:#9CA3AF;">check against the reply before saving</span>
               </div>
               {% else %}

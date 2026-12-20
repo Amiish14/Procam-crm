@@ -22,6 +22,15 @@ def _me():
     return session.get('emp_code')
 
 
+@bp.app_template_filter('ist')
+def _ist(dt):
+    """Show a stored UTC time in IST on screen (the mailbox and DB keep UTC)."""
+    if not dt:
+        return ''
+    from datetime import timedelta
+    return (dt + timedelta(hours=5, minutes=30)).strftime('%d-%m %H:%M') + ' IST'
+
+
 def _rate_reply_to():
     """Vendor rate mail sends from the CRM mailbox but points replies at
     the leads mailbox, so a vendor's quoted rate lands in the ingest
@@ -752,9 +761,30 @@ def line_compare(line_id):
     for p in picks:
         if p.suggested_json:
             try:
-                suggestions[p.id] = _json.loads(p.suggested_json)
+                sg = _json.loads(p.suggested_json)
             except Exception:
-                pass
+                continue
+            # A remarks summary the "Use these numbers" button drops into the
+            # rate row, so the surcharges and validity are not lost when only
+            # the base rate fills the amount box (the row holds one amount).
+            bits = []
+            for s in (sg.get('surcharges') or []):
+                amt = s.get('amount')
+                if amt is not None:
+                    bits.append('%s %s %s' % (s.get('name') or 'surcharge',
+                                              amt, s.get('currency') or ''))
+            parts = []
+            if sg.get('all_in') is not None:
+                parts.append('all-in %s %s' % (sg['all_in'],
+                                               sg.get('currency') or ''))
+            if bits:
+                parts.append('+ ' + '; '.join(bits))
+            if sg.get('validity'):
+                parts.append('valid ' + sg['validity'])
+            if sg.get('remarks'):
+                parts.append(sg['remarks'])
+            sg['_rem'] = ' | '.join(parts)[:240]
+            suggestions[p.id] = sg
     return render_template('rfq_line_compare.html', line=line,
                            picks=picks, best_ids=best_ids,
                            awarded_id=awarded_id,
