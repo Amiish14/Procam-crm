@@ -365,6 +365,74 @@ def line_mails_send(line_id):
     return redirect(url_for('vendors.line_mails_preview', line_id=line_id))
 
 
+@bp.route('/rfq-line/<int:line_id>/vendor/<int:pick_id>/rate', methods=['POST'])
+@_signed_in
+def line_vendor_rate(line_id, pick_id):
+    """Record the buy rate a vendor quoted on this line."""
+    from datetime import datetime as _dt
+    from decimal import Decimal, InvalidOperation
+    from app import db
+    from app.models.rate_vendor import RateSourcingLineVendor
+    p = RateSourcingLineVendor.query.filter_by(
+        id=pick_id, rate_sourcing_line_id=line_id).first()
+    if p is None:
+        abort(404)
+    raw = (request.form.get('rate_amount') or '').strip().replace(',', '')
+    if raw:
+        try:
+            p.rate_amount = Decimal(raw)
+        except (InvalidOperation, ValueError):
+            flash('Enter the rate as a number.', 'error')
+            return redirect(url_for('vendors.line_compare', line_id=line_id))
+    else:
+        p.rate_amount = None
+    p.rate_currency = (request.form.get('rate_currency') or '').strip().upper() or None
+    val = (request.form.get('rate_validity_until') or '').strip()
+    if val:
+        try:
+            p.rate_validity_until = _dt.strptime(val, '%Y-%m-%d').date()
+        except ValueError:
+            p.rate_validity_until = None
+    else:
+        p.rate_validity_until = None
+    p.rate_remarks = (request.form.get('rate_remarks') or '').strip() or None
+    if p.rate_amount is not None:
+        p.status = 'responded'
+        p.responded_at = p.responded_at or _dt.utcnow()
+    db.session.commit()
+    flash(f'Rate saved for {p.vendor.name if p.vendor else "vendor"}.',
+          'success')
+    return redirect(url_for('vendors.line_compare', line_id=line_id))
+
+
+@bp.route('/rfq-line/<int:line_id>/compare')
+@_signed_in
+def line_compare(line_id):
+    """Compare the vendors' quoted rates on one line — the comparative
+    statement the desk negotiates from. Cheapest quoted rate first; vendors
+    with no rate yet shown after, so the gaps are visible."""
+    from decimal import Decimal
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    line = RateSourcingLine.query.get(line_id)
+    if line is None:
+        abort(404)
+    picks = (RateSourcingLineVendor.query
+             .filter_by(rate_sourcing_line_id=line_id).all())
+
+    def _sort_key(p):
+        # quoted rates first (ascending); un-quoted last
+        if p.rate_amount is None:
+            return (1, Decimal(0))
+        return (0, p.rate_amount)
+    picks.sort(key=_sort_key)
+    quoted = [p for p in picks if p.rate_amount is not None]
+    best_id = quoted[0].id if quoted else None
+    return render_template('rfq_line_compare.html', line=line,
+                           picks=picks, best_id=best_id,
+                           n_quoted=len(quoted), n_total=len(picks))
+
+
 @bp.route('/vendors/<int:vid>/restore', methods=['POST'])
 @_signed_in
 def vendor_restore(vid):

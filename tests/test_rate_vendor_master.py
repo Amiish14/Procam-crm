@@ -249,3 +249,36 @@ def test_mail_preview_builds_one_client_free_mail_per_vendor():
     assert rfqno in page
     # and it signs off as Procam Logistics
     assert 'Procam Logistics' in page
+
+
+def test_rate_entry_and_comparison_marks_the_lowest():
+    c = _client()
+    with flask_app.app_context():
+        v1 = _mk_vendor('Cheap Carrier', 'cheap@x.test', 'shipping_line')
+        v2 = _mk_vendor('Pricey Carrier', 'pricey@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c.post(f'/rfq-line/{lid}/vendors',
+           data={'vendor_ids': [str(v1), str(v2)]}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        picks = {r.vendor_id: r.id for r in RateSourcingLineVendor.query
+                 .filter_by(rate_sourcing_line_id=lid).all()}
+    # enter rates: v1 cheaper
+    c.post(f'/rfq-line/{lid}/vendor/{picks[v1]}/rate',
+           data={'rate_amount': '1200', 'rate_currency': 'usd'},
+           follow_redirects=True)
+    c.post(f'/rfq-line/{lid}/vendor/{picks[v2]}/rate',
+           data={'rate_amount': '1500', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        r1 = db.session.get(RateSourcingLineVendor, picks[v1])
+        assert str(r1.rate_amount) == '1200.00'
+        assert r1.rate_currency == 'USD'   # upper-cased
+        assert r1.status == 'responded'
+    page = c.get(f'/rfq-line/{lid}/compare').get_data(as_text=True)
+    # the cheaper vendor appears before the pricier, and is marked LOWEST
+    assert page.index('Cheap Carrier') < page.index('Pricey Carrier')
+    assert 'LOWEST' in page
+    # the LOWEST badge is on the cheap vendor's row (before the pricey name)
+    assert page.index('LOWEST') < page.index('Pricey Carrier')

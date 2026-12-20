@@ -6347,9 +6347,14 @@ def init_db():
             ('leads',         'bid_outcome',      'VARCHAR(16)'),
             ('leads',         'bid_reason',       'VARCHAR(300)'),
             ('contacts',      'state',            'VARCHAR(80)'),
-            # CRM-RSA-01 — sent_at added to the sourcing-line vendor pick
-            # after the table shipped, so create_all will not add it.
+            # CRM-RSA-01 — columns added to the sourcing-line vendor pick
+            # after the table shipped, so create_all will not add them.
             ('rate_sourcing_line_vendors', 'sent_at', 'TIMESTAMP'),
+            ('rate_sourcing_line_vendors', 'rate_amount', 'NUMERIC(15,2)'),
+            ('rate_sourcing_line_vendors', 'rate_currency', 'VARCHAR(6)'),
+            ('rate_sourcing_line_vendors', 'rate_validity_until', 'DATE'),
+            ('rate_sourcing_line_vendors', 'rate_remarks', 'TEXT'),
+            ('rate_sourcing_line_vendors', 'responded_at', 'TIMESTAMP'),
             # CRM-SEARCH-SCAN-01 Part 2 — what a business card carries
             # and the contact row had nowhere to put: the department,
             # the street and postal code, and the photograph of the

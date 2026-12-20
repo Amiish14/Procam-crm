@@ -127,6 +127,15 @@ class RateSourcingLineVendor(db.Model):
     #: selected -> sent -> responded (later increments drive the rest).
     status = db.Column(db.String(16), default='selected')
     sent_at = db.Column(db.DateTime)
+
+    #: The buy rate this vendor quoted, entered by the desk (or read from a
+    #: reply in a later increment). The comparison ranks on rate_amount.
+    rate_amount = db.Column(db.Numeric(15, 2))
+    rate_currency = db.Column(db.String(6))
+    rate_validity_until = db.Column(db.Date)
+    rate_remarks = db.Column(db.Text)
+    responded_at = db.Column(db.DateTime)
+
     created_by = db.Column(db.String(20))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

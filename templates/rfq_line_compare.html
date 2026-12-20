@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+{% include "_csrf_fetch.html" %}
+<title>Rate comparison — Procam CRM</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/tokens.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/crm.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/ui.css?v={{ asset_v }}">
+<style>
+  .cmp-tbl{width:100%;border-collapse:collapse;font-size:.9rem;}
+  .cmp-tbl th{text-align:left;color:#6B7280;font-size:.72rem;text-transform:uppercase;border-bottom:1px solid #E5E7EB;padding:.5rem;}
+  .cmp-tbl td{padding:.55rem .5rem;border-bottom:1px solid #F1F2F4;vertical-align:middle;}
+  .cmp-tbl tr.best{background:#ECFDF5;}
+  .cmp-best{display:inline-block;padding:1px 8px;border-radius:10px;background:#16A34A;color:#fff;font-size:.68rem;font-weight:700;margin-left:.4rem;}
+  .cmp-noq{color:#B45309;font-size:.82rem;}
+  .cmp-tbl input{padding:.3rem .4rem;border:1px solid #D1D5DB;border-radius:5px;font:inherit;}
+  .cmp-tbl input.rate{width:100px;} .cmp-tbl input.cur{width:56px;} .cmp-tbl input.val{width:130px;} .cmp-tbl input.rem{width:160px;}
+  .vm-flash{padding:.5rem .8rem;border-radius:6px;margin:.4rem 0;font-size:.88rem;}
+  .vm-flash.success{background:#ECFDF5;color:#065F46;border-left:4px solid #059669;}
+  .vm-flash.error{background:#FEF2F2;color:#991B1B;border-left:4px solid #DC2626;}
+</style>
+</head>
+<body class="rfq-page">
+{% include "_crm_topbar.html" %}
+<div class="rfq-ui">
+  <div class="rfq-hero">
+    <div>
+      <h1>Rate comparison</h1>
+      <p style="color:#374151;font-size:.9rem;">
+        <b>{{ line.service }}</b>{% if line.origin or line.destination %} · <b>{{ line.origin or '?' }} → {{ line.destination or '?' }}</b>{% endif %}
+        {% if line.cargo %} · {{ line.cargo }}{% endif %}
+        · {{ n_quoted }} of {{ n_total }} vendor(s) quoted.
+      </p>
+    </div>
+    <div>
+      <a class="btn" href="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">Pick vendors</a>
+      <a class="btn" href="{{ url_prefix }}/rfq-line/{{ line.id }}/mails">Mails</a>
+    </div>
+  </div>
+
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="vm-flash {{ cat }}">{{ msg }}</div>
+  {% endfor %}
+
+  <section class="rfq-card">
+    <table class="cmp-tbl">
+      <thead><tr>
+        <th>Vendor</th><th>Status</th><th>Rate</th><th>Cur</th><th>Valid till</th><th>Remarks</th><th></th>
+      </tr></thead>
+      <tbody>
+      {% for p in picks %}
+        <tr class="{{ 'best' if p.id == best_id else '' }}">
+          <td><strong>{{ p.vendor.name if p.vendor else '—' }}</strong>
+              {% if p.id == best_id %}<span class="cmp-best">LOWEST</span>{% endif %}</td>
+          <td>{{ p.status }}</td>
+          <td colspan="5">
+            <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/rate" style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input class="rate" name="rate_amount" value="{{ p.rate_amount if p.rate_amount is not none else '' }}" placeholder="rate">
+              <input class="cur" name="rate_currency" value="{{ p.rate_currency or '' }}" placeholder="USD">
+              <input class="val" type="date" name="rate_validity_until" value="{{ p.rate_validity_until.isoformat() if p.rate_validity_until else '' }}">
+              <input class="rem" name="rate_remarks" value="{{ p.rate_remarks or '' }}" placeholder="incl / excl">
+              <button type="submit" class="btn tiny primary">Save rate</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" style="text-align:center;padding:2rem;color:#888;">
+          No vendors selected. <a href="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">Pick vendors ↗</a>
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p style="color:#9CA3AF;font-size:.8rem;margin-top:.8rem;">The lowest quoted rate is highlighted. Enter rates as they come in; vendors not yet quoted stay at the bottom.</p>
+  </section>
+</div>
+</body>
+</html>

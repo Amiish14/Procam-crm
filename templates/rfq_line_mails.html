@@ -35,7 +35,10 @@
         <b>{{ line.service }}</b>{% if line.origin or line.destination %} · <b>{{ line.origin or '?' }} → {{ line.destination or '?' }}</b>{% endif %}.
         The client is not named in any of them.</p>
     </div>
-    <div><a class="btn" href="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">← Pick vendors</a></div>
+    <div>
+      <a class="btn" href="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">← Pick vendors</a>
+      <a class="btn" href="{{ url_prefix }}/rfq-line/{{ line.id }}/compare">Compare rates →</a>
+    </div>
   </div>
 
   {% for cat, msg in get_flashed_messages(with_categories=true) %}
