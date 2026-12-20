@@ -188,9 +188,9 @@ async function reload() {
         <td>${escapeHtml(ln.sourcing_owner_id || '')}</td>
         <td>${pill(ln.status)}</td>
         <td>${ln.rate_amount != null ? Number(ln.rate_amount).toLocaleString() + ' ' + (ln.rate_currency || '') + (ln.units > 1 ? ' /unit ×' + ln.units : '') : '—'}
-            ${ln.buy_all_in_inr != null ? `<br><span style="color:#065F46;font-size:11px;font-weight:700">Landed all-in ₹${Number(ln.buy_all_in_inr).toLocaleString()}</span>` : ''}
+            ${ln.buy_all_in_inr != null ? `<br><span style="color:#065F46;font-size:11px;font-weight:700">Landed all-in ₹${Math.round(Number(ln.buy_all_in_inr)).toLocaleString('en-IN')}</span>` : ''}
             ${ln.vendor_source ? `<br><span style="color:var(--text-2);font-size:11px">${escapeHtml(ln.vendor_source)}</span>` : ''}</td>
-        <td>${ln.rate_validity_until || '—'}</td>
+        <td>${ln.rate_validity_until ? ln.rate_validity_until.split('-').reverse().join('/') : '—'}</td>
         <td>
           <a class="btn tiny" href="{{ url_prefix }}/rfq-line/${ln.id}/vendors">Pick vendors</a>
           ${ln.status !== 'Completed'
