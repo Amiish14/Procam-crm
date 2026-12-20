@@ -641,7 +641,20 @@ def line_replies_scan(line_id):
         flash(f'{n} new vendor repl{"y" if n == 1 else "ies"} matched — '
               f'read each and key the rate.', 'success')
     else:
-        flash('No new vendor replies matched for this line.', 'success')
+        d = rate_reply.diagnose(line_id)
+        newest = (d['newest_at'].strftime('%d-%m %H:%M')
+                  if d['newest_at'] else 'none')
+        flash(
+            'No new vendor replies matched. Scanned {total} inbound mail(s) '
+            '(newest {newest}); {fv} from this line\u2019s vendor(s), {wr} '
+            'quoting ref {ref}. If there are 0 from your vendor but mails are '
+            'being scanned, the reply has not reached the ingested mailbox yet '
+            '(or came from a different address); if the total is 0 or the '
+            'newest is old, the inbound mailbox pull is not bringing mail in.'
+            .format(total=d['recent_total'], newest=newest,
+                    fv=d['from_vendor'], wr=d['with_ref'],
+                    ref=d['ref'] or '—'),
+            'error')
     return redirect(url_for('vendors.line_compare', line_id=line_id))
 
 

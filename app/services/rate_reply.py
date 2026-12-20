@@ -93,3 +93,40 @@ def scan_line(line_id, *, lookback_days=30):
             matched += 1
     db.session.commit()
     return matched
+
+
+def diagnose(line_id, *, lookback_days=30):
+    """What the scan can actually see, so '0 matched' is explainable:
+    how many inbound mails are in the store, the newest one's time, how many
+    came from this line's vendors, and how many quote the line's reference.
+    Read-only."""
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    from app.models.mailops import LeadRawEmail
+    out = {'recent_total': 0, 'newest_at': None, 'from_vendor': 0,
+           'with_ref': 0, 'ref': None, 'vendor_count': 0}
+    line = RateSourcingLine.query.get(line_id)
+    if line is None:
+        return out
+    ref = ref_for_line(line)
+    out['ref'] = ref
+    addrs = set()
+    for p in (RateSourcingLineVendor.query
+              .filter(RateSourcingLineVendor.rate_sourcing_line_id == line_id,
+                      RateSourcingLineVendor.status != 'removed').all()):
+        if p.vendor and (p.vendor.email or '').strip():
+            addrs.add(_norm(p.vendor.email))
+    out['vendor_count'] = len(addrs)
+    since = datetime.utcnow() - timedelta(days=lookback_days)
+    rows = (LeadRawEmail.query
+            .filter(LeadRawEmail.received_at >= since)
+            .order_by(LeadRawEmail.received_at.desc()).all())
+    out['recent_total'] = len(rows)
+    if rows:
+        out['newest_at'] = rows[0].received_at
+    for m in rows:
+        if _norm(m.from_addr) in addrs:
+            out['from_vendor'] += 1
+        if _subject_has_ref(m.subject, ref):
+            out['with_ref'] += 1
+    return out
