@@ -427,9 +427,14 @@ def line_compare(line_id):
         return (0, p.rate_amount)
     picks.sort(key=_sort_key)
     quoted = [p for p in picks if p.rate_amount is not None]
-    best_id = quoted[0].id if quoted else None
+    # Only call a LOWEST when every quoted rate is in the SAME currency — a
+    # bare-number comparison across currencies would crown the wrong vendor.
+    currencies = {(p.rate_currency or '').upper() for p in quoted}
+    mixed_currency = len(currencies) > 1
+    best_id = (quoted[0].id if (quoted and not mixed_currency) else None)
     return render_template('rfq_line_compare.html', line=line,
                            picks=picks, best_id=best_id,
+                           mixed_currency=mixed_currency,
                            n_quoted=len(quoted), n_total=len(picks))
 
 

@@ -46,10 +46,14 @@
     <div class="vm-flash {{ cat }}">{{ msg }}</div>
   {% endfor %}
 
+  {% if mixed_currency %}
+    <div class="vm-flash error">Rates are quoted in different currencies — no single “lowest” is marked. Convert to one currency to compare, or compare manually.</div>
+  {% endif %}
+
   <section class="rfq-card">
     <table class="cmp-tbl">
       <thead><tr>
-        <th>Vendor</th><th>Status</th><th>Rate</th><th>Cur</th><th>Valid till</th><th>Remarks</th><th></th>
+        <th>Vendor</th><th>Status</th><th>Rate &amp; validity (enter, then Save)</th>
       </tr></thead>
       <tbody>
       {% for p in picks %}
@@ -57,19 +61,23 @@
           <td><strong>{{ p.vendor.name if p.vendor else '—' }}</strong>
               {% if p.id == best_id %}<span class="cmp-best">LOWEST</span>{% endif %}</td>
           <td>{{ p.status }}</td>
-          <td colspan="5">
-            <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/rate" style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;">
+          <td>
+            <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/rate" style="display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input class="rate" name="rate_amount" value="{{ p.rate_amount if p.rate_amount is not none else '' }}" placeholder="rate">
-              <input class="cur" name="rate_currency" value="{{ p.rate_currency or '' }}" placeholder="USD">
-              <input class="val" type="date" name="rate_validity_until" value="{{ p.rate_validity_until.isoformat() if p.rate_validity_until else '' }}">
-              <input class="rem" name="rate_remarks" value="{{ p.rate_remarks or '' }}" placeholder="incl / excl">
+              <label style="display:flex;flex-direction:column;font-size:.64rem;color:#6B7280;">RATE
+                <input class="rate" name="rate_amount" value="{{ p.rate_amount if p.rate_amount is not none else '' }}" placeholder="1500"></label>
+              <label style="display:flex;flex-direction:column;font-size:.64rem;color:#6B7280;">CURRENCY
+                <input class="cur" name="rate_currency" value="{{ p.rate_currency or '' }}" placeholder="USD"></label>
+              <label style="display:flex;flex-direction:column;font-size:.64rem;color:#6B7280;">VALID TILL
+                <input class="val" type="date" name="rate_validity_until" value="{{ p.rate_validity_until.isoformat() if p.rate_validity_until else '' }}"></label>
+              <label style="display:flex;flex-direction:column;font-size:.64rem;color:#6B7280;">REMARKS
+                <input class="rem" name="rate_remarks" value="{{ p.rate_remarks or '' }}" placeholder="incl / excl"></label>
               <button type="submit" class="btn tiny primary">Save rate</button>
             </form>
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="7" style="text-align:center;padding:2rem;color:#888;">
+        <tr><td colspan="3" style="text-align:center;padding:2rem;color:#888;">
           No vendors selected. <a href="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">Pick vendors ↗</a>
         </td></tr>
       {% endfor %}

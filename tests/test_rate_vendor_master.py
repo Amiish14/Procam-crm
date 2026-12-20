@@ -282,3 +282,27 @@ def test_rate_entry_and_comparison_marks_the_lowest():
     assert 'LOWEST' in page
     # the LOWEST badge is on the cheap vendor's row (before the pricey name)
     assert page.index('LOWEST') < page.index('Pricey Carrier')
+
+
+def test_mixed_currencies_mark_no_lowest_and_warn():
+    c = _client()
+    with flask_app.app_context():
+        v1 = _mk_vendor('Euro Carrier', 'e@x.test', 'shipping_line')
+        v2 = _mk_vendor('Dollar Carrier', 'd@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c.post(f'/rfq-line/{lid}/vendors',
+           data={'vendor_ids': [str(v1), str(v2)]}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        picks = {r.vendor_id: r.id for r in RateSourcingLineVendor.query
+                 .filter_by(rate_sourcing_line_id=lid).all()}
+    c.post(f'/rfq-line/{lid}/vendor/{picks[v1]}/rate',
+           data={'rate_amount': '1000', 'rate_currency': 'EUR'},
+           follow_redirects=True)
+    c.post(f'/rfq-line/{lid}/vendor/{picks[v2]}/rate',
+           data={'rate_amount': '1100', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    page = c.get(f'/rfq-line/{lid}/compare').get_data(as_text=True)
+    # different currencies -> no LOWEST badge, and a warning is shown
+    assert 'LOWEST' not in page
+    assert 'different currencies' in page
