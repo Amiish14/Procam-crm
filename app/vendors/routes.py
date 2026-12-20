@@ -501,6 +501,12 @@ def line_vendor_award(line_id, pick_id):
         line.vendor_source = (p.vendor.name or '')[:240]
     if p.rate_remarks:
         line.remarks = p.rate_remarks
+    # A reason when the award is not the lowest quoted rate — an audit trail
+    # for why the cheapest was passed over.
+    reason = (request.form.get('award_reason') or '').strip()
+    if reason:
+        stamp = f'Awarded over lowest: {reason}'
+        line.remarks = (f'{line.remarks}\n{stamp}' if line.remarks else stamp)
     line.status = 'Completed'
     # this pick is the award; any previously-awarded one drops back.
     for q in RateSourcingLineVendor.query.filter_by(

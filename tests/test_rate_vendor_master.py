@@ -442,3 +442,32 @@ def test_awarding_a_vendor_hands_the_rate_to_the_line():
         assert line.status == 'Completed'
         p = db.session.get(RateSourcingLineVendor, pid)
         assert p.status == 'awarded'
+
+
+def test_awarding_over_the_lowest_records_a_reason():
+    from app import db
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    c = _client()
+    with flask_app.app_context():
+        vlow = _mk_vendor('Low Co', 'low@x.test', 'shipping_line')
+        vhigh = _mk_vendor('High Co', 'high@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c.post(f'/rfq-line/{lid}/vendors',
+           data={'vendor_ids': [str(vlow), str(vhigh)]}, follow_redirects=True)
+    with flask_app.app_context():
+        picks = {r.vendor_id: r.id for r in RateSourcingLineVendor.query
+                 .filter_by(rate_sourcing_line_id=lid).all()}
+    c.post(f'/rfq-line/{lid}/vendor/{picks[vlow]}/rate',
+           data={'rate_amount': '1000', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    c.post(f'/rfq-line/{lid}/vendor/{picks[vhigh]}/rate',
+           data={'rate_amount': '1300', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    # award the pricier one, with a reason
+    c.post(f'/rfq-line/{lid}/vendor/{picks[vhigh]}/award',
+           data={'award_reason': 'better transit time'}, follow_redirects=True)
+    with flask_app.app_context():
+        line = db.session.get(RateSourcingLine, lid)
+        assert line.vendor_source == 'High Co'
+        assert 'Awarded over lowest: better transit time' in (line.remarks or '')

@@ -187,7 +187,8 @@ async function reload() {
             <span style="color:var(--text-2);font-size:11px">${escapeHtml(ln.origin || '')} → ${escapeHtml(ln.destination || '')}</span></td>
         <td>${escapeHtml(ln.sourcing_owner_id || '')}</td>
         <td>${pill(ln.status)}</td>
-        <td>${ln.rate_amount != null ? Number(ln.rate_amount).toLocaleString() + ' ' + (ln.rate_currency || '') : '—'}</td>
+        <td>${ln.rate_amount != null ? Number(ln.rate_amount).toLocaleString() + ' ' + (ln.rate_currency || '') : '—'}
+            ${ln.vendor_source ? `<br><span style="color:var(--text-2);font-size:11px">${escapeHtml(ln.vendor_source)}</span>` : ''}</td>
         <td>${ln.rate_validity_until || '—'}</td>
         <td>
           <a class="btn tiny" href="{{ url_prefix }}/rfq-line/${ln.id}/vendors">Pick vendors</a>

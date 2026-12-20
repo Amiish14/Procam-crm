@@ -67,8 +67,13 @@
               {% if p.id == awarded_id %}<span class="cmp-best" style="background:#1D4ED8;">AWARDED</span>{% endif %}
               {% if p.rate_amount is not none and p.id != awarded_id %}
               <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/award" style="display:inline;margin-left:.4rem;"
-                    onsubmit="return confirm('Award {{ p.vendor.name if p.vendor else "this vendor" }} and hand its rate to the quote?');">
+                    {% if best_id and p.id != best_id %}
+                    onsubmit="var r=prompt('This is not the lowest quote. Reason for awarding {{ p.vendor.name if p.vendor else "this vendor" }} instead:'); if(r===null||!r.trim()){return false;} this.award_reason.value=r; return true;"
+                    {% else %}
+                    onsubmit="return confirm('Award {{ p.vendor.name if p.vendor else "this vendor" }} and hand its rate to the quote?');"
+                    {% endif %}>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="award_reason" value="">
                 <button type="submit" class="btn tiny">Use this rate</button>
               </form>
               {% endif %}
