@@ -225,7 +225,8 @@ def test_mail_preview_builds_one_client_free_mail_per_vendor():
         from app import db
         from app.models.rfq import RFQ, RateSourcingLine
         import uuid
-        rfq = RFQ(rfq_number='RFQ-' + uuid.uuid4().hex[:8],
+        rfqno = 'RFQ-2026-' + uuid.uuid4().hex[:4]
+        rfq = RFQ(rfq_number=rfqno,
                   subject='Secret Customer enquiry')   # client-ish text
         db.session.add(rfq)
         db.session.commit()
@@ -244,3 +245,7 @@ def test_mail_preview_builds_one_client_free_mail_per_vendor():
     assert 'Nhava Sheva' in page and 'Rotterdam' in page
     # the client/subject of the RFQ must NOT leak into the vendor mail
     assert 'Secret Customer' not in page
+    # the reference is the full RFQ number, not the bare row id
+    assert rfqno in page
+    # and it signs off as Procam Logistics
+    assert 'Procam Logistics' in page

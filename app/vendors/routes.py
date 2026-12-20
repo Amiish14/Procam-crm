@@ -259,8 +259,14 @@ def _rfq_vendor_mail(line, vendor):
     except Exception:                                      # noqa: BLE001
         rfq = None
     from markupsafe import escape as _e
-    ref = (getattr(rfq, 'vendor_crn', None)
-           or f'RFQ-{line.rfq_id}') if rfq is not None else f'RFQ-{line.rfq_id}'
+    # Vendor-facing reference. The T-series vendor_crn is purpose-made for
+    # this when set; otherwise the full RFQ number (which names no client),
+    # plus the line, so a reply is easy to match — not the bare row id.
+    base_ref = None
+    if rfq is not None:
+        base_ref = getattr(rfq, 'vendor_crn', None) or getattr(rfq, 'rfq_number', None)
+    base_ref = base_ref or f'RFQ-{line.rfq_id}'
+    ref = f'{base_ref}/L{line.line_no}' if line.line_no else base_ref
     lane = f"{line.origin or '?'} → {line.destination or '?'}"
     # Subject is plain text (not HTML); the HTML body escapes every value.
     subject = f'Rate request — {line.service}: {lane} (Ref {ref})'
@@ -283,7 +289,8 @@ def _rfq_vendor_mail(line, vendor):
         f'<table style="border-collapse:collapse;font-family:Arial,sans-serif;">'
         f'{body_rows}</table>'
         f'<p>Please quote against reference <b>{_e(ref)}</b>.</p>'
-        f'<p>Thank you.</p>')
+        f'<p>Thank you.</p>'
+        f'<p>Pricing Desk<br>Procam Logistics</p>')
     return subject, html
 
 
