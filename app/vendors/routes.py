@@ -43,10 +43,11 @@ def _hand_landed_to_line(line, p):
 
 @bp.app_template_filter('ist')
 def _ist(dt):
-    """Show a stored UTC time in IST on screen (the mailbox and DB keep UTC)."""
-    if not dt:
+    """Show a stored UTC time in IST on screen (the mailbox and DB keep UTC).
+    Returns '' for anything that is not a datetime, so a caller can fall back."""
+    from datetime import datetime as _dt, timedelta
+    if not isinstance(dt, _dt):
         return ''
-    from datetime import timedelta
     return (dt + timedelta(hours=5, minutes=30)).strftime('%d-%m %H:%M') + ' IST'
 
 
