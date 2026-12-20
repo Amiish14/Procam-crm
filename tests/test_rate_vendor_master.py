@@ -476,6 +476,41 @@ def test_landed_all_in_converts_to_inr():
         assert d['fx_missing'] == []
 
 
+def test_surcharge_basis_toggle_recomputes():
+    from decimal import Decimal
+    from app import db
+    from app.models.rate_vendor import RateSourcingLineVendor
+    from app.services import rate_costing
+    import json as _json
+    with flask_app.app_context():
+        _set_fx('USD', 92)
+        _set_fx('EUR', 99)
+        v1 = _mk_vendor('Basis Carrier', 'bs@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+        pick = RateSourcingLineVendor(
+            rate_sourcing_line_id=lid, vendor_id=v1, status='responded',
+            rate_amount=Decimal('1000'), rate_currency='USD',
+            surcharges_json=_json.dumps([
+                {'name': 'Seal', 'amount': 500, 'currency': 'INR',
+                 'basis': 'per_unit'}]))
+        db.session.add(pick)
+        db.session.commit()
+        pid = pick.id
+        # per_unit at units=2 → seal counts twice (1000)
+        d1 = rate_costing.landed_inr(pick, units=2)
+        assert d1['surcharges_inr'] == Decimal('1000')
+    c = _client()
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/surcharge-basis',
+           data={'idx': '0'}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        p = RateSourcingLineVendor.query.filter_by(id=pid).first()
+        sj = _json.loads(p.surcharges_json)
+        assert sj[0]['basis'] == 'per_shipment'
+        d2 = rate_costing.landed_inr(p, units=2)
+        assert d2['surcharges_inr'] == Decimal('500')   # now once
+
+
 def test_award_hands_full_landed_cost_to_the_line():
     from decimal import Decimal
     from app import db

@@ -97,7 +97,12 @@
             {% if ld %}
             <div style="margin-top:.3rem;font-size:.72rem;">
               {% if ld.line_total is not none %}<div style="color:#374151;">Line total: {{ '{:,.0f}'.format(ld.line_total) }} {{ (p.rate_currency or '').upper() }} <span style="color:#9CA3AF;">({{ units }}×)</span></div>{% endif %}
-              {% if ld.surcharges %}<div style="color:#6B7280;">+ {% for s in ld.surcharges %}{{ s.name }} {{ s.amount }} {{ s.currency or '' }}{% if s.basis == 'per_unit' %} <span style="color:#9CA3AF;">×{{ units }}</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+              {% if ld.surcharges %}<div style="color:#6B7280;margin-top:2px;">{% for s in ld.surcharges %}<div style="display:flex;align-items:center;gap:.3rem;">+ {{ s.name }} {{ s.amount }} {{ s.currency or '' }} <span style="color:#9CA3AF;">{% if s.basis == 'per_shipment' %}per shipment{% else %}per unit ×{{ units }}{% endif %}</span>
+                <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/surcharge-basis" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="idx" value="{{ loop.index0 }}">
+                  <button type="submit" class="btn tiny" style="padding:0 .3rem;font-size:.62rem;">→ {% if s.basis == 'per_shipment' %}per unit{% else %}per shipment{% endif %}</button>
+                </form></div>{% endfor %}</div>{% endif %}
               {% if ld.all_in_inr is not none %}
                 <div style="font-weight:700;color:#065F46;">All-in ₹{{ '{:,.0f}'.format(ld.all_in_inr) }}</div>
               {% elif ld.fx_missing %}

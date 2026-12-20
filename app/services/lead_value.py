@@ -132,7 +132,8 @@ def set_rate(currency, inr_per_unit, actor):
         history.append({'inr_per_unit': old.get('inr_per_unit'),
                         'as_of': old.get('as_of'), 'set_by': old.get('set_by')})
     item.meta = {'inr_per_unit': float(rate),
-                 'as_of': datetime.utcnow().strftime('%Y-%m-%d %H:%M'),
+                 'as_of': (datetime.utcnow() + timedelta(hours=5, minutes=30)
+                           ).strftime('%Y-%m-%d %H:%M') + ' IST',
                  'set_by': actor, 'history': history[-20:]}
     item.is_active = True
     audit.record('config.fx_rate', 'master_item', item.id,

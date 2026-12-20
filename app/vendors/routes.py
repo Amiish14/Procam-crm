@@ -22,6 +22,25 @@ def _me():
     return session.get('emp_code')
 
 
+def _hand_landed_to_line(line, p):
+    """Copy the awarded vendor's TRUE line buy cost onto the sourcing line —
+    per-unit rate × units + surcharges, converted to INR — plus the per-unit
+    rate, currency, validity and the surcharge build-up, so the quote costs
+    from the real landed total. Used by award and whenever an awarded pick's
+    numbers change, so the line never drifts from the pick."""
+    from app.services import rate_costing
+    line.rate_amount = p.rate_amount
+    line.rate_currency = p.rate_currency or line.rate_currency or 'INR'
+    if p.rate_validity_until:
+        line.rate_validity_until = p.rate_validity_until
+    line.rate_received_at = datetime.utcnow()
+    if p.vendor is not None:
+        line.vendor_source = (p.vendor.name or '')[:240]
+    ld = rate_costing.landed_inr(p, line.units or 1)
+    line.buy_all_in_inr = ld.get('all_in_inr')
+    line.buy_surcharges_json = p.surcharges_json
+
+
 @bp.app_template_filter('ist')
 def _ist(dt):
     """Show a stored UTC time in IST on screen (the mailbox and DB keep UTC)."""
@@ -608,21 +627,9 @@ def line_vendor_award(line_id, pick_id):
     if p.rate_amount is None:
         flash('Enter this vendor\u2019s rate before awarding it.', 'error')
         return redirect(url_for('vendors.line_compare', line_id=line_id))
-    line.rate_amount = p.rate_amount
-    line.rate_currency = p.rate_currency or line.rate_currency or 'INR'
-    line.rate_validity_until = p.rate_validity_until or line.rate_validity_until
-    line.rate_received_at = datetime.utcnow()
-    if p.vendor is not None:
-        line.vendor_source = (p.vendor.name or '')[:240]
+    _hand_landed_to_line(line, p)
     if p.rate_remarks:
         line.remarks = p.rate_remarks
-    # Hand the quote the TRUE line buy cost — per-unit rate x units +
-    # surcharges, converted to INR — not just the per-unit rate, and carry
-    # the surcharge build-up so the quote can show it.
-    from app.services import rate_costing
-    _ld = rate_costing.landed_inr(p, line.units or 1)
-    line.buy_all_in_inr = _ld.get('all_in_inr')
-    line.buy_surcharges_json = p.surcharges_json
     # A reason when the award is not the lowest quoted rate — an audit trail
     # for why the cheapest was passed over.
     reason = (request.form.get('award_reason') or '').strip()
@@ -776,9 +783,56 @@ def line_vendor_apply_suggestion(line_id, pick_id):
     if p.status in ('selected', 'sent'):
         p.status = 'responded'
     p.responded_at = p.responded_at or _dt.utcnow()
+    # If this vendor is already the award, keep the line in step with the
+    # numbers just applied, so the quote never reads a stale landed cost.
+    extra = ''
+    if p.status == 'awarded':
+        from app.models.rfq import RateSourcingLine
+        line = RateSourcingLine.query.get(line_id)
+        if line is not None:
+            _hand_landed_to_line(line, p)
+            extra = ' The awarded line was refreshed with the new figures.'
     db.session.commit()
     flash('Applied the suggested rate and surcharges — review the all-in and '
-          'award when ready.', 'success')
+          'award when ready.' + extra, 'success')
+    return redirect(url_for('vendors.line_compare', line_id=line_id))
+
+
+@bp.route('/rfq-line/<int:line_id>/vendor/<int:pick_id>/surcharge-basis',
+          methods=['POST'])
+@_signed_in
+def line_vendor_surcharge_basis(line_id, pick_id):
+    """Flip one surcharge between per-container and per-BL (per_unit vs
+    per_shipment). The reader guesses the basis; this lets the desk correct
+    it — e.g. a seal or BL fee the model marked per container. Recomputes the
+    all-in and keeps an awarded line in step."""
+    import json as _json
+    from app import db
+    from app.models.rate_vendor import RateSourcingLineVendor
+    p = RateSourcingLineVendor.query.filter_by(
+        id=pick_id, rate_sourcing_line_id=line_id).first()
+    if p is None:
+        abort(404)
+    try:
+        idx = int(request.form.get('idx'))
+    except (TypeError, ValueError):
+        abort(400)
+    try:
+        surch = _json.loads(p.surcharges_json or '[]')
+    except Exception:
+        surch = []
+    if 0 <= idx < len(surch):
+        cur = (surch[idx].get('basis') or 'per_unit')
+        surch[idx]['basis'] = ('per_shipment' if cur == 'per_unit'
+                               else 'per_unit')
+        p.surcharges_json = _json.dumps(surch)
+        if p.status == 'awarded':
+            from app.models.rfq import RateSourcingLine
+            line = RateSourcingLine.query.get(line_id)
+            if line is not None:
+                _hand_landed_to_line(line, p)
+        db.session.commit()
+        flash('Surcharge basis updated — all-in recomputed.', 'success')
     return redirect(url_for('vendors.line_compare', line_id=line_id))
 
 
