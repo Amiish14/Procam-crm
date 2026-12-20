@@ -408,3 +408,37 @@ def test_followup_targets_only_non_responders():
         ok = db.session.get(RateSourcingLineVendor, picks[vok])
         assert (nr.follow_up_count or 0) == 1      # reminded
         assert (ok.follow_up_count or 0) == 0      # skipped (already quoted)
+
+
+def test_awarding_a_vendor_hands_the_rate_to_the_line():
+    from app import db
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    from decimal import Decimal
+    c = _client()
+    with flask_app.app_context():
+        v1 = _mk_vendor('Winner Co', 'w@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c.post(f'/rfq-line/{lid}/vendors', data={'vendor_ids': [str(v1)]},
+           follow_redirects=True)
+    with flask_app.app_context():
+        pid = RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=lid, vendor_id=v1).first().id
+    # cannot award before a rate is entered
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/award', follow_redirects=True)
+    with flask_app.app_context():
+        line = db.session.get(RateSourcingLine, lid)
+        assert line.status != 'Completed'       # refused, no rate yet
+    # enter a rate then award
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/rate',
+           data={'rate_amount': '1800', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/award', follow_redirects=True)
+    with flask_app.app_context():
+        line = db.session.get(RateSourcingLine, lid)
+        assert line.rate_amount == Decimal('1800')      # handed to the line
+        assert line.rate_currency == 'USD'
+        assert line.vendor_source == 'Winner Co'
+        assert line.status == 'Completed'
+        p = db.session.get(RateSourcingLineVendor, pid)
+        assert p.status == 'awarded'

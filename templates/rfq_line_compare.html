@@ -64,6 +64,14 @@
         <tr class="{{ 'best' if p.id == best_id else '' }}">
           <td><strong>{{ p.vendor.name if p.vendor else '—' }}</strong>
               {% if p.id == best_id %}<span class="cmp-best">LOWEST</span>{% endif %}
+              {% if p.id == awarded_id %}<span class="cmp-best" style="background:#1D4ED8;">AWARDED</span>{% endif %}
+              {% if p.rate_amount is not none and p.id != awarded_id %}
+              <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/award" style="display:inline;margin-left:.4rem;"
+                    onsubmit="return confirm('Award {{ p.vendor.name if p.vendor else "this vendor" }} and hand its rate to the quote?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn tiny">Use this rate</button>
+              </form>
+              {% endif %}
               {% if p.reply_received_at %}
               <div style="color:#065F46;font-size:.72rem;margin-top:2px;">✉ replied {{ p.reply_received_at.strftime('%d-%m %H:%M') }}{% if p.reply_subject %} · <span style="color:#6B7280;">{{ p.reply_subject[:60] }}</span>{% endif %}</div>
               {% endif %}</td>

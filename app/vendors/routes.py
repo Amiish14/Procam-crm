@@ -474,6 +474,47 @@ def line_vendor_rate(line_id, pick_id):
     return redirect(url_for('vendors.line_compare', line_id=line_id))
 
 
+@bp.route('/rfq-line/<int:line_id>/vendor/<int:pick_id>/award', methods=['POST'])
+@_signed_in
+def line_vendor_award(line_id, pick_id):
+    """Award a vendor: copy its buy rate onto the sourcing line (which the
+    quote reads as the cost basis) and mark the line Completed. This is the
+    buy-rate -> quote handoff."""
+    from app import db
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    line = RateSourcingLine.query.get(line_id)
+    if line is None:
+        abort(404)
+    p = RateSourcingLineVendor.query.filter_by(
+        id=pick_id, rate_sourcing_line_id=line_id).first()
+    if p is None:
+        abort(404)
+    if p.rate_amount is None:
+        flash('Enter this vendor\u2019s rate before awarding it.', 'error')
+        return redirect(url_for('vendors.line_compare', line_id=line_id))
+    line.rate_amount = p.rate_amount
+    line.rate_currency = p.rate_currency or line.rate_currency or 'INR'
+    line.rate_validity_until = p.rate_validity_until or line.rate_validity_until
+    line.rate_received_at = datetime.utcnow()
+    if p.vendor is not None:
+        line.vendor_source = (p.vendor.name or '')[:240]
+    if p.rate_remarks:
+        line.remarks = p.rate_remarks
+    line.status = 'Completed'
+    # this pick is the award; any previously-awarded one drops back.
+    for q in RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=line_id).all():
+        if q.id == pick_id:
+            q.status = 'awarded'
+        elif q.status == 'awarded':
+            q.status = 'responded' if q.rate_amount is not None else 'selected'
+    db.session.commit()
+    flash(f'Awarded {p.vendor.name if p.vendor else "vendor"} — buy rate '
+          f'handed to the quote.', 'success')
+    return redirect(url_for('vendors.line_compare', line_id=line_id))
+
+
 @bp.route('/rfq-line/<int:line_id>/replies/scan', methods=['POST'])
 @_signed_in
 def line_replies_scan(line_id):
@@ -515,8 +556,10 @@ def line_compare(line_id):
     currencies = {(p.rate_currency or '').upper() for p in quoted}
     mixed_currency = len(currencies) > 1
     best_id = (quoted[0].id if (quoted and not mixed_currency) else None)
+    awarded_id = next((p.id for p in picks if p.status == 'awarded'), None)
     return render_template('rfq_line_compare.html', line=line,
                            picks=picks, best_id=best_id,
+                           awarded_id=awarded_id,
                            mixed_currency=mixed_currency,
                            n_quoted=len(quoted), n_total=len(picks))
 
