@@ -55,7 +55,8 @@ def scan_line(line_id, *, lookback_days=30):
         return 0
     ref = ref_for_line(line)
     picks = (RateSourcingLineVendor.query
-             .filter_by(rate_sourcing_line_id=line_id).all())
+             .filter(RateSourcingLineVendor.rate_sourcing_line_id == line_id,
+                     RateSourcingLineVendor.status != 'removed').all())
     by_addr = {}
     for p in picks:
         if p.vendor and (p.vendor.email or '').strip():

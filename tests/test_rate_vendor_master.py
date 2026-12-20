@@ -329,6 +329,50 @@ def test_mixed_currencies_mark_lowest_per_currency_and_warn():
         assert min(by_cur['USD']) == Decimal('900')
 
 
+def test_unticking_a_quoted_vendor_removes_it_from_the_line():
+    c = _client()
+    with flask_app.app_context():
+        keep = _mk_vendor('Keep Carrier', 'keep@x.test', 'shipping_line')
+        drop = _mk_vendor('Drop Carrier', 'drop@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c.post(f'/rfq-line/{lid}/vendors',
+           data={'vendor_ids': [str(keep), str(drop)]}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        picks = {r.vendor_id: r.id for r in RateSourcingLineVendor.query
+                 .filter_by(rate_sourcing_line_id=lid).all()}
+    # drop vendor has quoted a rate (history) — the old bug kept it on untick
+    c.post(f'/rfq-line/{lid}/vendor/{picks[drop]}/rate',
+           data={'rate_amount': '900', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        assert RateSourcingLineVendor.query.filter_by(
+            id=picks[drop]).first().status == 'responded'
+    # untick drop, keep only 'keep'
+    r = c.post(f'/rfq-line/{lid}/vendors', data={'vendor_ids': [str(keep)]},
+               follow_redirects=True)
+    assert '1 vendor(s) selected' in r.get_data(as_text=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        dropped = RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=lid, vendor_id=drop).first()
+        assert dropped.status == 'removed'   # soft-removed, record kept
+    # the picker no longer shows it chosen
+    page = c.get(f'/rfq-line/{lid}/vendors').get_data(as_text=True)
+    # the mails screen no longer offers to mail the removed vendor
+    mails = c.get(f'/rfq-line/{lid}/mails').get_data(as_text=True)
+    assert 'drop@x.test' not in mails
+    # re-ticking revives it
+    c.post(f'/rfq-line/{lid}/vendors',
+           data={'vendor_ids': [str(keep), str(drop)]}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        revived = RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=lid, vendor_id=drop).first()
+        assert revived.status == 'responded'   # had a rate, so comes back responded
+
+
 def test_vendor_mail_sets_reply_to_leads_mailbox(monkeypatch):
     import app.vendors.routes as vr
     monkeypatch.setenv('CRM_VENDOR_MAIL_EXTERNAL', 'true')

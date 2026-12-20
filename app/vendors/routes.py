@@ -226,7 +226,8 @@ def line_vendor_picker(line_id):
         abort(404)
     from app.models.rate_vendor import RateVendor
     chosen = {r.vendor_id for r in RateSourcingLineVendor.query
-              .filter_by(rate_sourcing_line_id=line_id).all()}
+              .filter(RateSourcingLineVendor.rate_sourcing_line_id == line_id,
+                      RateSourcingLineVendor.status != 'removed').all()}
     q = (request.args.get('q') or '').strip()
     suggestions = _suggested_vendors(line.service, q)
     # Always show the already-chosen vendors too, even if they fall outside
@@ -256,17 +257,40 @@ def line_vendor_save(line_id):
               if str(v).isdigit()}
     existing = {r.vendor_id: r for r in RateSourcingLineVendor.query
                 .filter_by(rate_sourcing_line_id=line_id).all()}
+    from app.models.rfq import RateSourcingLine as _RSL
+    line_obj = line
     # add newly ticked
     for vid in picked - set(existing):
         db.session.add(RateSourcingLineVendor(
             rate_sourcing_line_id=line_id, vendor_id=vid,
             status='selected', created_by=_me()))
-    # remove unticked ones that were only 'selected' (never sent)
     for vid, row in existing.items():
-        if vid not in picked and row.status == 'selected':
-            db.session.delete(row)
+        if vid in picked:
+            # a re-ticked, previously-removed vendor comes back
+            if row.status == 'removed':
+                row.status = ('responded' if row.rate_amount is not None
+                              else 'selected')
+        else:
+            # unticked: a never-sent pick is deleted outright; one with
+            # any history (sent/quoted/awarded) is soft-removed so its
+            # record survives but it leaves the line and is never mailed.
+            if row.status == 'selected':
+                db.session.delete(row)
+            elif row.status != 'removed':
+                if row.status == 'awarded':
+                    # withdraw the award and clear the line's cost basis
+                    row.award_reason = None
+                    row.awarded_at = None
+                    if line_obj is not None:
+                        line_obj.rate_amount = None
+                        line_obj.vendor_source = None
+                        line_obj.status = 'Sourcing'
+                row.status = 'removed'
     db.session.commit()
-    flash(f'{len(picked)} vendor(s) selected for this line.', 'success')
+    active = (RateSourcingLineVendor.query
+              .filter(RateSourcingLineVendor.rate_sourcing_line_id == line_id,
+                      RateSourcingLineVendor.status != 'removed').count())
+    flash(f'{active} vendor(s) selected for this line.', 'success')
     return redirect(url_for('vendors.line_vendor_picker', line_id=line_id))
 
 
@@ -330,7 +354,8 @@ def line_mails_preview(line_id):
     if line is None:
         abort(404)
     picks = (RateSourcingLineVendor.query
-             .filter_by(rate_sourcing_line_id=line_id)
+             .filter(RateSourcingLineVendor.rate_sourcing_line_id == line_id,
+                     RateSourcingLineVendor.status != 'removed')
              .order_by(RateSourcingLineVendor.id).all())
     ext_open = mail_policy.external_allowed() or mail_policy.vendor_external_allowed()
     mails = []
@@ -394,7 +419,8 @@ def line_mails_followup(line_id):
     if line is None:
         abort(404)
     picks = (RateSourcingLineVendor.query
-             .filter_by(rate_sourcing_line_id=line_id).all())
+             .filter(RateSourcingLineVendor.rate_sourcing_line_id == line_id,
+                     RateSourcingLineVendor.status != 'removed').all())
     sent, blocked, skipped = 0, 0, 0
     for p in picks:
         # a non-responder: no reply recorded and no rate keyed yet
@@ -445,7 +471,8 @@ def line_mails_send(line_id):
     if line is None:
         abort(404)
     picks = (RateSourcingLineVendor.query
-             .filter_by(rate_sourcing_line_id=line_id).all())
+             .filter(RateSourcingLineVendor.rate_sourcing_line_id == line_id,
+                     RateSourcingLineVendor.status != 'removed').all())
     sent, blocked, no_email = 0, 0, 0
     for p in picks:
         if p.vendor is None:
@@ -631,7 +658,8 @@ def line_compare(line_id):
     if line is None:
         abort(404)
     picks = (RateSourcingLineVendor.query
-             .filter_by(rate_sourcing_line_id=line_id).all())
+             .filter(RateSourcingLineVendor.rate_sourcing_line_id == line_id,
+                     RateSourcingLineVendor.status != 'removed').all())
 
     quoted = [p for p in picks if p.rate_amount is not None]
 
