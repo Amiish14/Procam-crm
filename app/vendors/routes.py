@@ -381,7 +381,9 @@ def line_mails_followup(line_id):
     if blocked:
         msg += (f' {blocked} not sent — the CRM mail policy does not allow '
                 f'those external recipients yet.')
-    flash(msg, 'success' if sent else 'error')
+    # Red only when something was actually blocked and nothing went; an
+    # all-skipped run (nobody to remind) is a normal, successful outcome.
+    flash(msg, 'error' if (blocked and not sent) else 'success')
     return redirect(url_for('vendors.line_mails_preview', line_id=line_id))
 
 
@@ -428,7 +430,7 @@ def line_mails_send(line_id):
         msg += (f' {blocked} not sent — the CRM mail policy does not allow '
                 f'those external recipients yet (enable vendor domains in the '
                 f'mail policy to send).')
-    flash(msg, 'success' if sent else 'error')
+    flash(msg, 'error' if (blocked and not sent) else 'success')
     return redirect(url_for('vendors.line_mails_preview', line_id=line_id))
 
 
