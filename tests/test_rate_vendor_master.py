@@ -1,0 +1,120 @@
+"""The rate-sourcing vendor master (CRM-RSA-01 foundation): add, list, search,
+edit, archive and restore. Archive never deletes — an RFQ that named a vendor
+must still resolve.
+"""
+import importlib
+import os
+import sys
+import tempfile
+
+import pytest
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _ROOT)
+
+os.environ['URL_PREFIX'] = ''
+os.environ.setdefault('SECRET_KEY', 'ratevendor-secret')
+os.environ.setdefault('ADMIN_INITIAL_PASSWORD', 'RateVendor-12345')
+os.environ.setdefault(
+    'DATABASE_URL',
+    'sqlite:///' + os.path.join(tempfile.mkdtemp(), 'ratevendor.db'))
+
+_main = importlib.import_module('app')
+importlib.import_module('app.models.rate_vendor')
+flask_app = _main.app
+flask_app.config['WTF_CSRF_ENABLED'] = False
+db = _main.db
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    with flask_app.app_context():
+        db.create_all()
+        from app.models.rate_vendor import RateVendor
+        RateVendor.query.delete()
+        db.session.commit()
+    yield
+
+
+def _client():
+    c = flask_app.test_client()
+    with c.session_transaction() as s:
+        s['emp_code'] = 'TST1'
+    return c
+
+
+def test_add_then_list_and_search():
+    c = _client()
+    r = c.post('/vendors', data={'name': 'Maersk Line',
+                                 'email': 'sales@maersk.example',
+                                 'services': 'Ocean FCL'},
+               follow_redirects=True)
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert 'Maersk Line' in body
+    # search by email fragment
+    r2 = c.get('/vendors?q=maersk.example')
+    assert 'Maersk Line' in r2.get_data(as_text=True)
+    # a search that matches nothing does not show it
+    r3 = c.get('/vendors?q=zzznomatch')
+    assert 'Maersk Line' not in r3.get_data(as_text=True)
+
+
+def test_name_is_required():
+    c = _client()
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateVendor
+        before = RateVendor.query.count()
+    c.post('/vendors', data={'name': '   ', 'email': 'x@y.z'},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateVendor
+        assert RateVendor.query.count() == before
+
+
+def test_edit_updates_the_row():
+    c = _client()
+    c.post('/vendors', data={'name': 'CMA CGM', 'email': 'a@cma.example'},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateVendor
+        vid = RateVendor.query.filter_by(name='CMA CGM').first().id
+    c.post(f'/vendors/{vid}', data={'name': 'CMA CGM',
+                                    'email': 'rates@cma.example',
+                                    'lanes': 'India-Europe'},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateVendor
+        v = db.session.get(RateVendor, vid)
+        assert v.email == 'rates@cma.example'
+        assert v.lanes == 'India-Europe'
+
+
+def test_archive_hides_then_restore_brings_back():
+    c = _client()
+    c.post('/vendors', data={'name': 'Hapag', 'email': 'h@hl.example'},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateVendor
+        vid = RateVendor.query.filter_by(name='Hapag').first().id
+
+    c.post(f'/vendors/{vid}/archive', data={'reason': 'duplicate'},
+           follow_redirects=True)
+    # gone from the default (active) list
+    assert 'Hapag' not in c.get('/vendors').get_data(as_text=True)
+    # still in the database (never hard-deleted) and visible with archived=1
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateVendor
+        v = db.session.get(RateVendor, vid)
+        assert v is not None and v.is_active is False
+        assert v.archive_reason == 'duplicate'
+    assert 'Hapag' in c.get('/vendors?archived=1').get_data(as_text=True)
+
+    c.post(f'/vendors/{vid}/restore', follow_redirects=True)
+    assert 'Hapag' in c.get('/vendors').get_data(as_text=True)
+
+
+def test_signed_out_is_redirected():
+    c = flask_app.test_client()   # no emp_code in session
+    r = c.get('/vendors')
+    assert r.status_code in (301, 302)

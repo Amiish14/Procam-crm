@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+{% include "_csrf_fetch.html" %}
+<title>{{ 'Edit vendor' if vendor else 'Add vendor' }} — Procam CRM</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/tokens.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/crm.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/ui.css?v={{ asset_v }}">
+<style>
+  .vf-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem;max-width:760px;}
+  .vf-grid .fld{display:flex;flex-direction:column;gap:.25rem;}
+  .vf-grid .fld.wide{grid-column:1 / -1;}
+  .vf-grid label{font-size:.76rem;color:#374151;font-weight:600;}
+  .vf-grid input,.vf-grid select,.vf-grid textarea{padding:.45rem .55rem;border:1px solid #D1D5DB;border-radius:6px;font:inherit;}
+  .vf-actions{margin-top:1rem;display:flex;gap:.6rem;}
+  .req{color:#DC2626;}
+</style>
+</head>
+<body class="rfq-page">
+{% include "_crm_topbar.html" %}
+<div class="rfq-ui">
+  <div class="rfq-hero">
+    <div>
+      <h1>{{ 'Edit vendor' if vendor else 'Add vendor' }}</h1>
+      <p>Email is the first line of contact — fill it in so the vendor can be sent an RFQ. Phone is optional.</p>
+    </div>
+    <div><a class="btn" href="{{ url_prefix }}/vendors">← Back to list</a></div>
+  </div>
+
+  <section class="rfq-card">
+    <form method="POST"
+          action="{% if vendor %}{{ url_prefix }}/vendors/{{ vendor.id }}{% else %}{{ url_prefix }}/vendors{% endif %}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="vf-grid">
+        <div class="fld wide">
+          <label>Vendor name <span class="req">*</span></label>
+          <input type="text" name="name" required value="{{ vendor.name if vendor else '' }}" placeholder="e.g. Maersk Line">
+        </div>
+        <div class="fld">
+          <label>Email (first line of contact)</label>
+          <input type="email" name="email" value="{{ vendor.email if vendor else '' }}" placeholder="sales@vendor.com">
+        </div>
+        <div class="fld">
+          <label>Phone (optional)</label>
+          <input type="text" name="phone" value="{{ vendor.phone if vendor else '' }}" placeholder="reveal later when needed">
+        </div>
+        <div class="fld">
+          <label>Category</label>
+          <select name="category_code">
+            <option value="">— choose —</option>
+            {% for c in categories %}
+              <option value="{{ c.code }}" {% if vendor and vendor.category_code == c.code %}selected{% endif %}>{{ c.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="fld">
+          <label>Country</label>
+          <input type="text" name="country" value="{{ vendor.country if vendor else '' }}" placeholder="e.g. Denmark">
+        </div>
+        <div class="fld">
+          <label>Services / modes</label>
+          <input type="text" name="services" value="{{ vendor.services if vendor else '' }}" placeholder="e.g. Ocean FCL, LCL, breakbulk">
+        </div>
+        <div class="fld">
+          <label>Trade lanes / regions</label>
+          <input type="text" name="lanes" value="{{ vendor.lanes if vendor else '' }}" placeholder="e.g. India–Europe, India–US East">
+        </div>
+        <div class="fld wide">
+          <label>Website</label>
+          <input type="text" name="website" value="{{ vendor.website if vendor else '' }}" placeholder="https://…">
+        </div>
+        <div class="fld wide">
+          <label>Relationship &amp; past business</label>
+          <textarea name="relationship_notes" rows="3" placeholder="What we have moved with them, rate history, who we deal with…">{{ vendor.relationship_notes if vendor else '' }}</textarea>
+        </div>
+      </div>
+      <div class="vf-actions">
+        <button type="submit" class="btn btn-primary">{{ 'Save changes' if vendor else 'Add vendor' }}</button>
+        <a class="btn" href="{{ url_prefix }}/vendors">Cancel</a>
+      </div>
+    </form>
+  </section>
+</div>
+</body>
+</html>

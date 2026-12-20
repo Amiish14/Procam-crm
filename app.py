@@ -6280,6 +6280,8 @@ def init_db():
                    'app.models.ff',
                    # After quote: both tables point at quotes.id.
                    'app.models.quote_terms',
+                   # CRM-RSA-01 — the rate-sourcing vendor master.
+                   'app.models.rate_vendor',
                    'app.directory.models'):
             try:
                 __import__(_m)
@@ -7286,6 +7288,10 @@ for _mod_path, _bp_name in [
     # actually is.
     ('app.contact_search.routes', 'contact_search_bp'),
     ('app.pending_xlsx.routes',  'pending_xlsx_bp'),
+    # CRM-RSA-01 — the rate-sourcing vendor master. /vendors was a 404;
+    # the Rate Sourcing Agent reads this register to suggest whom to ask
+    # and to send one mail per vendor.
+    ('app.vendors.routes',       'vendors_bp'),
 ]:
     try:
         _mod = __import__(_mod_path, fromlist=['bp'])

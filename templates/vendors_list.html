@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+{% include "_csrf_fetch.html" %}
+<title>Rate-sourcing vendors — Procam CRM</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/tokens.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/crm.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/ui.css?v={{ asset_v }}">
+<style>
+  .vm-bar{display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end;margin:.6rem 0 1rem;}
+  .vm-bar .fld{display:flex;flex-direction:column;gap:.2rem;}
+  .vm-bar label{font-size:.72rem;color:#6B7280;font-weight:600;}
+  .vm-tbl{width:100%;border-collapse:collapse;font-size:.88rem;}
+  .vm-tbl th{text-align:left;color:#6B7280;font-size:.72rem;text-transform:uppercase;border-bottom:1px solid #E5E7EB;padding:.5rem .5rem;}
+  .vm-tbl td{padding:.55rem .5rem;border-bottom:1px solid #F1F2F4;vertical-align:top;}
+  .vm-tbl tr.arch{opacity:.55;}
+  .vm-cat{display:inline-block;padding:1px 8px;border-radius:10px;background:#EEF2FF;color:#3730A3;font-size:.72rem;font-weight:600;}
+  .vm-flash{padding:.5rem .8rem;border-radius:6px;margin:.4rem 0;font-size:.88rem;}
+  .vm-flash.success{background:#ECFDF5;color:#065F46;border-left:4px solid #059669;}
+  .vm-flash.error{background:#FEF2F2;color:#991B1B;border-left:4px solid #DC2626;}
+</style>
+</head>
+<body class="rfq-page">
+{% include "_crm_topbar.html" %}
+<div class="rfq-ui">
+  <div class="rfq-hero">
+    <div>
+      <h1>Rate-sourcing vendors</h1>
+      <p>Carriers, lines, transporters and agents the sourcing desk asks for rates. Email is the first line of contact.</p>
+    </div>
+    <div><a class="btn btn-primary" href="{{ url_prefix }}/vendors/new">+ Add vendor</a></div>
+  </div>
+
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="vm-flash {{ cat }}">{{ msg }}</div>
+  {% endfor %}
+
+  <section class="rfq-card">
+    <form class="vm-bar" method="GET" action="{{ url_prefix }}/vendors">
+      <div class="fld">
+        <label>Search name or email</label>
+        <input type="text" name="q" value="{{ q }}" placeholder="e.g. Maersk or sales@…">
+      </div>
+      <div class="fld">
+        <label>Category</label>
+        <select name="category">
+          <option value="">All categories</option>
+          {% for c in categories %}
+            <option value="{{ c.code }}" {% if c.code == cat %}selected{% endif %}>{{ c.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fld">
+        <label><input type="checkbox" name="archived" value="1" {% if show_archived %}checked{% endif %}> Show archived</label>
+      </div>
+      <button type="submit" class="btn">Filter</button>
+    </form>
+
+    <table class="vm-tbl">
+      <thead><tr>
+        <th>Name</th><th>Category</th><th>Email</th><th>Services / lanes</th><th>Country</th><th></th>
+      </tr></thead>
+      <tbody>
+      {% for v in vendors %}
+        <tr class="{{ 'arch' if not v.is_active else '' }}">
+          <td><strong>{{ v.name }}</strong>{% if not v.is_active %} <small>(archived)</small>{% endif %}</td>
+          <td>{% if v.category_code %}<span class="vm-cat">{{ category_labels.get(v.category_code, v.category_code) }}</span>{% else %}—{% endif %}</td>
+          <td>{% if v.email %}<a href="mailto:{{ v.email }}">{{ v.email }}</a>{% else %}<small style="color:#B45309;">no email yet</small>{% endif %}</td>
+          <td>{{ v.services or '' }}{% if v.lanes %}<div style="color:#6B7280;font-size:.8rem;">{{ v.lanes }}</div>{% endif %}</td>
+          <td>{{ v.country or '—' }}</td>
+          <td style="white-space:nowrap;text-align:right;">
+            <a href="{{ url_prefix }}/vendors/{{ v.id }}/edit">Edit</a>
+            {% if v.is_active %}
+            <form method="POST" action="{{ url_prefix }}/vendors/{{ v.id }}/archive" style="display:inline;"
+                  onsubmit="return confirm('Archive {{ v.name }}? It can be restored.');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-link" style="color:#B91C1C;">Archive</button>
+            </form>
+            {% else %}
+            <form method="POST" action="{{ url_prefix }}/vendors/{{ v.id }}/restore" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-link">Restore</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" style="text-align:center;padding:2rem;color:#888;">
+          No vendors yet. Add the first one, or adjust the filters.
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p style="color:#9CA3AF;font-size:.8rem;margin-top:.8rem;">Showing up to 500. Categories are maintained by the desk in Master Data (vendor_category).</p>
+  </section>
+</div>
+</body>
+</html>
