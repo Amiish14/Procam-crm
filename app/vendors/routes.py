@@ -162,6 +162,90 @@ def vendor_archive(vid):
     return redirect(url_for('vendors.vendor_list'))
 
 
+def _suggested_vendors(service, q=''):
+    """Active master vendors to suggest for a sourcing line's service.
+
+    The service maps to a set of categories; an unmapped service suggests
+    every active vendor. `q` narrows by name or email.
+    """
+    from app.models.rate_vendor import RateVendor, categories_for_service
+    cats = categories_for_service(service)
+    query = RateVendor.query.filter(RateVendor.is_active.is_(True))
+    if cats:
+        query = query.filter(RateVendor.category_code.in_(cats))
+    if q:
+        like = f'%{q.strip()}%'
+        query = query.filter(db_or(RateVendor.name.ilike(like),
+                                   RateVendor.email.ilike(like)))
+    return query.order_by(RateVendor.name).limit(200).all()
+
+
+@bp.route('/api/vendors/suggest')
+@_signed_in
+def api_vendor_suggest():
+    from flask import jsonify
+    service = request.args.get('service') or ''
+    q = request.args.get('q') or ''
+    rows = _suggested_vendors(service, q)
+    return jsonify(ok=True, service=service,
+                   vendors=[v.to_dict() for v in rows])
+
+
+@bp.route('/rfq-line/<int:line_id>/vendors')
+@_signed_in
+def line_vendor_picker(line_id):
+    """Pick which master vendors to ask for a rate on one sourcing line."""
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    line = RateSourcingLine.query.get(line_id)
+    if line is None:
+        abort(404)
+    from app.models.rate_vendor import RateVendor
+    chosen = {r.vendor_id for r in RateSourcingLineVendor.query
+              .filter_by(rate_sourcing_line_id=line_id).all()}
+    q = (request.args.get('q') or '').strip()
+    suggestions = _suggested_vendors(line.service, q)
+    # Always show the already-chosen vendors too, even if they fall outside
+    # the suggestion filter — or a save on a filtered view would drop them.
+    seen = {v.id for v in suggestions}
+    extra = (RateVendor.query
+             .filter(RateVendor.id.in_(chosen - seen)).all()
+             if (chosen - seen) else [])
+    display = list(extra) + list(suggestions)
+    return render_template('rfq_line_vendors.html',
+                           line=line, vendors=display,
+                           chosen=chosen, q=q,
+                           category_labels=_category_labels())
+
+
+@bp.route('/rfq-line/<int:line_id>/vendors', methods=['POST'])
+@_signed_in
+def line_vendor_save(line_id):
+    """Replace the set of vendors chosen for this line with the ticked ones."""
+    from app import db
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    line = RateSourcingLine.query.get(line_id)
+    if line is None:
+        abort(404)
+    picked = {int(v) for v in request.form.getlist('vendor_ids')
+              if str(v).isdigit()}
+    existing = {r.vendor_id: r for r in RateSourcingLineVendor.query
+                .filter_by(rate_sourcing_line_id=line_id).all()}
+    # add newly ticked
+    for vid in picked - set(existing):
+        db.session.add(RateSourcingLineVendor(
+            rate_sourcing_line_id=line_id, vendor_id=vid,
+            status='selected', created_by=_me()))
+    # remove unticked ones that were only 'selected' (never sent)
+    for vid, row in existing.items():
+        if vid not in picked and row.status == 'selected':
+            db.session.delete(row)
+    db.session.commit()
+    flash(f'{len(picked)} vendor(s) selected for this line.', 'success')
+    return redirect(url_for('vendors.line_vendor_picker', line_id=line_id))
+
+
 @bp.route('/vendors/<int:vid>/restore', methods=['POST'])
 @_signed_in
 def vendor_restore(vid):

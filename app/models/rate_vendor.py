@@ -77,3 +77,56 @@ class RateVendor(db.Model):
 
     def __repr__(self):
         return f'<RateVendor {self.id} {self.name!r}>'
+
+
+#: Which vendor categories a rate-sourcing line's service maps to, so the
+#: screen suggests the right vendors. Keys match RateSourcingLine.service
+#: (Ocean, Air, Transport, Customs, Warehouse, Heavy Lift, Rigging, Other);
+#: an unmapped service suggests every active vendor rather than none.
+SERVICE_TO_CATEGORIES = {
+    'ocean':      ['shipping_line', 'nvocc', 'overseas_agent', 'container_line'],
+    'sea':        ['shipping_line', 'nvocc', 'overseas_agent', 'container_line'],
+    'air':        ['air_line', 'air_console', 'airline'],
+    'transport':  ['transporter'],
+    'customs':    ['cha'],
+    'warehouse':  ['warehouse'],
+    'heavy lift': ['breakbulk'],
+    'rigging':    ['breakbulk'],
+    'breakbulk':  ['breakbulk'],
+}
+
+
+def categories_for_service(service):
+    """The vendor-category codes to suggest for a service. Empty list means
+    'no category filter' — suggest every active vendor."""
+    return SERVICE_TO_CATEGORIES.get((service or '').strip().lower(), [])
+
+
+class RateSourcingLineVendor(db.Model):
+    """Which vendors were picked to be asked for a rate on one sourcing line.
+
+    The RFQ's own `vendor_source` was a single free-text field — one line, one
+    source. The Rate Sourcing Agent asks MANY vendors per line and compares
+    what comes back, so the chosen vendors live here, one row per
+    (line, vendor). Rate/response fields come in a later increment; this is the
+    pick.
+    """
+    __tablename__ = 'rate_sourcing_line_vendors'
+    __table_args__ = (
+        db.UniqueConstraint('rate_sourcing_line_id', 'vendor_id',
+                            name='uq_rsl_vendor'),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    rate_sourcing_line_id = db.Column(
+        db.Integer, db.ForeignKey('rate_sourcing_lines.id', ondelete='CASCADE'),
+        nullable=False, index=True)
+    vendor_id = db.Column(
+        db.Integer, db.ForeignKey('rate_vendors.id'), nullable=False,
+        index=True)
+    #: selected -> sent -> responded (later increments drive the rest).
+    status = db.Column(db.String(16), default='selected')
+    created_by = db.Column(db.String(20))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    vendor = db.relationship('RateVendor')

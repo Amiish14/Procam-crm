@@ -131,3 +131,73 @@ def test_signed_out_is_redirected():
     c = flask_app.test_client()   # no emp_code in session
     r = c.get('/vendors')
     assert r.status_code in (301, 302)
+
+
+# ── RFQ vendor-suggestion increment ───────────────────────────────────
+
+def test_service_maps_to_categories():
+    from app.models.rate_vendor import categories_for_service
+    assert 'shipping_line' in categories_for_service('Ocean')
+    assert 'air_line' in categories_for_service('Air')
+    assert categories_for_service('Transport') == ['transporter']
+    assert categories_for_service('Something Else') == []  # no filter
+
+
+def _mk_vendor(name, email, cat):
+    from app import db
+    from app.models.rate_vendor import RateVendor
+    v = RateVendor(name=name, email=email, category_code=cat, is_active=True)
+    db.session.add(v)
+    db.session.commit()
+    return v.id
+
+
+def test_suggest_filters_by_service():
+    c = _client()
+    with flask_app.app_context():
+        _mk_vendor('Ocean Carrier', 'o@x.test', 'shipping_line')
+        _mk_vendor('Air Carrier', 'a@x.test', 'air_line')
+    r = c.get('/api/vendors/suggest?service=Ocean')
+    data = r.get_json()
+    names = [v['name'] for v in data['vendors']]
+    assert 'Ocean Carrier' in names
+    assert 'Air Carrier' not in names
+
+
+def _mk_line(service='Ocean'):
+    from app import db
+    from app.models.rfq import RFQ, RateSourcingLine
+    import uuid
+    rfq = RFQ(rfq_number='RFQ-' + uuid.uuid4().hex[:8], subject='test')
+    db.session.add(rfq)
+    db.session.commit()
+    line = RateSourcingLine(rfq_id=rfq.id, service=service)
+    db.session.add(line)
+    db.session.commit()
+    return line.id
+
+
+def test_pick_vendors_for_a_line_then_resave_removes_unticked():
+    c = _client()
+    with flask_app.app_context():
+        v1 = _mk_vendor('Carrier One', 'c1@x.test', 'shipping_line')
+        v2 = _mk_vendor('Carrier Two', 'c2@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+
+    # pick both
+    c.post(f'/rfq-line/{lid}/vendors',
+           data={'vendor_ids': [str(v1), str(v2)]}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        got = {r.vendor_id for r in RateSourcingLineVendor.query
+               .filter_by(rate_sourcing_line_id=lid).all()}
+        assert got == {v1, v2}
+
+    # re-save with only one -> the other (still 'selected') is removed
+    c.post(f'/rfq-line/{lid}/vendors',
+           data={'vendor_ids': [str(v1)]}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        got = {r.vendor_id for r in RateSourcingLineVendor.query
+               .filter_by(rate_sourcing_line_id=lid).all()}
+        assert got == {v1}

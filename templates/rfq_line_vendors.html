@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+{% include "_csrf_fetch.html" %}
+<title>Pick vendors — Procam CRM</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/tokens.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/crm.css?v={{ asset_v }}">
+<link rel="stylesheet" href="{{ url_prefix }}/static/css/ui.css?v={{ asset_v }}">
+<style>
+  .lv-meta{color:#374151;font-size:.9rem;margin:.2rem 0 0;}
+  .lv-meta b{color:#111827;}
+  .lv-bar{display:flex;gap:.6rem;align-items:flex-end;margin:.6rem 0 1rem;}
+  .lv-tbl{width:100%;border-collapse:collapse;font-size:.9rem;}
+  .lv-tbl th{text-align:left;color:#6B7280;font-size:.72rem;text-transform:uppercase;border-bottom:1px solid #E5E7EB;padding:.5rem;}
+  .lv-tbl td{padding:.55rem .5rem;border-bottom:1px solid #F1F2F4;}
+  .lv-cat{display:inline-block;padding:1px 8px;border-radius:10px;background:#EEF2FF;color:#3730A3;font-size:.72rem;font-weight:600;}
+  .vm-flash{padding:.5rem .8rem;border-radius:6px;margin:.4rem 0;font-size:.88rem;}
+  .vm-flash.success{background:#ECFDF5;color:#065F46;border-left:4px solid #059669;}
+  .vm-flash.error{background:#FEF2F2;color:#991B1B;border-left:4px solid #DC2626;}
+</style>
+</head>
+<body class="rfq-page">
+{% include "_crm_topbar.html" %}
+<div class="rfq-ui">
+  <div class="rfq-hero">
+    <div>
+      <h1>Pick vendors to ask</h1>
+      <p class="lv-meta">
+        Service <b>{{ line.service }}</b>
+        {% if line.origin or line.destination %} · <b>{{ line.origin or '?' }} → {{ line.destination or '?' }}</b>{% endif %}
+        {% if line.cargo %} · {{ line.cargo }}{% endif %}
+      </p>
+    </div>
+    <div><a class="btn" href="{{ url_prefix }}/vendors">Vendor master ↗</a></div>
+  </div>
+
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="vm-flash {{ cat }}">{{ msg }}</div>
+  {% endfor %}
+
+  <section class="rfq-card">
+    <form class="lv-bar" method="GET" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">
+      <div style="display:flex;flex-direction:column;gap:.2rem;">
+        <label style="font-size:.72rem;color:#6B7280;font-weight:600;">Narrow suggestions</label>
+        <input type="text" name="q" value="{{ q }}" placeholder="name or email">
+      </div>
+      <button type="submit" class="btn">Filter</button>
+    </form>
+
+    <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <table class="lv-tbl">
+        <thead><tr>
+          <th style="width:36px;">Ask</th><th>Vendor</th><th>Category</th><th>Email</th><th>Lanes</th>
+        </tr></thead>
+        <tbody>
+        {% for v in vendors %}
+          <tr>
+            <td><input type="checkbox" name="vendor_ids" value="{{ v.id }}" {% if v.id in chosen %}checked{% endif %}></td>
+            <td><strong>{{ v.name }}</strong></td>
+            <td>{% if v.category_code %}<span class="lv-cat">{{ category_labels.get(v.category_code, v.category_code) }}</span>{% else %}—{% endif %}</td>
+            <td>{% if v.email %}{{ v.email }}{% else %}<small style="color:#B45309;">no email</small>{% endif %}</td>
+            <td style="color:#6B7280;">{{ v.lanes or '' }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" style="text-align:center;padding:2rem;color:#888;">
+            No matching vendors in the master for this service{% if q %} and search{% endif %}.
+            <a href="{{ url_prefix }}/vendors/new">Add one ↗</a>
+          </td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if vendors %}
+      <div style="margin-top:1rem;">
+        <button type="submit" class="btn btn-primary">Save selection</button>
+        <span style="color:#9CA3AF;font-size:.8rem;margin-left:.5rem;">Ticked vendors are the ones this line will ask for a rate.</span>
+      </div>
+      {% endif %}
+    </form>
+  </section>
+</div>
+</body>
+</html>
