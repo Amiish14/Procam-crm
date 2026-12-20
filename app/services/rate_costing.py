@@ -63,7 +63,11 @@ def landed_inr(pick, units=1):
             if cur not in missing:
                 missing.append(cur)
             continue
-        surch_total += amt * fx
+        # A per-container/per-unit surcharge is multiplied by the line units;
+        # a per-shipment one is charged once. Default to per_unit.
+        mult = Decimal(int(units)) if (s.get('basis') or 'per_unit') \
+            == 'per_unit' else Decimal('1')
+        surch_total += amt * fx * mult
     out['surcharges_inr'] = surch_total
 
     # An all-in is only honest when every piece converted.

@@ -743,8 +743,18 @@ def line_vendor_apply_suggestion(line_id, pick_id):
         p.rate_currency = (sg.get('currency') or p.rate_currency or 'USD')
     p.surcharges_json = _json.dumps([
         {'name': (s.get('name') or '')[:40], 'amount': s.get('amount'),
-         'currency': (s.get('currency') or '').upper()[:8] or None}
+         'currency': (s.get('currency') or '').upper()[:8] or None,
+         'basis': ('per_shipment' if (s.get('basis') == 'per_shipment')
+                   else 'per_unit')}
         for s in (sg.get('surcharges') or []) if s.get('amount') is not None])
+    # A concrete expiry date goes to the Valid-till field so filters and
+    # expiry checks can use it; vague validity ("15 days") stays in remarks.
+    vu = sg.get('valid_until')
+    if vu:
+        try:
+            p.rate_validity_until = _dt.strptime(vu, '%Y-%m-%d').date()
+        except (TypeError, ValueError):
+            pass
     rem = []
     if sg.get('validity'):
         rem.append('valid ' + sg['validity'])

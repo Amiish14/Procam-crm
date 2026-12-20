@@ -453,14 +453,18 @@ def test_landed_all_in_converts_to_inr():
             rate_sourcing_line_id=lid, vendor_id=v1, status='responded',
             rate_amount=Decimal('2450'), rate_currency='USD',
             surcharges_json=_json.dumps([
-                {'name': 'EU ETS', 'amount': 85, 'currency': 'EUR'}]))
+                {'name': 'EU ETS', 'amount': 85, 'currency': 'EUR',
+                 'basis': 'per_unit'},
+                {'name': 'Doc Fee', 'amount': 5000, 'currency': 'INR',
+                 'basis': 'per_shipment'}]))
         db.session.add(pick)
         db.session.commit()
         d = rate_costing.landed_inr(pick, units=2)
-        # base 2450*83*2 = 406700 ; surcharge 85*90 = 7650 ; all-in 414350
+        # base 2450*83*2 = 406700 ; ETS per-unit 85*90*2 = 15300 ;
+        # Doc per-shipment 5000*1 = 5000 ; all-in 427000
         assert d['base_inr'] == Decimal('406700')
-        assert d['surcharges_inr'] == Decimal('7650')
-        assert d['all_in_inr'] == Decimal('414350')
+        assert d['surcharges_inr'] == Decimal('20300')
+        assert d['all_in_inr'] == Decimal('427000')
         assert d['fx_missing'] == []
 
 
@@ -498,8 +502,9 @@ def test_apply_suggestion_persists_surcharges():
         pick.suggested_json = _json.dumps({
             'base_rate': 2450.0, 'currency': 'USD', 'unit': 'per 40HC',
             'surcharges': [{'name': 'EU ETS', 'amount': 85.0,
-                            'currency': 'EUR'}],
-            'all_in': None, 'validity': '21-31 Dec', 'transit_time': '24 days',
+                            'currency': 'EUR', 'basis': 'per_unit'}],
+            'all_in': None, 'validity': 'till 31 Dec 2026',
+            'valid_until': '2026-12-31', 'transit_time': '24 days',
             'remarks': 'subject to space', 'confidence': 98})
         db.session.add(pick)
         db.session.commit()
@@ -510,11 +515,14 @@ def test_apply_suggestion_persists_surcharges():
     with flask_app.app_context():
         from app.models.rate_vendor import RateSourcingLineVendor
         from decimal import Decimal
+        from datetime import date
         p = RateSourcingLineVendor.query.filter_by(id=pid).first()
         assert p.rate_amount == Decimal('2450')
         assert p.rate_currency == 'USD'
         sj = _json.loads(p.surcharges_json)
         assert sj and sj[0]['name'] == 'EU ETS' and sj[0]['currency'] == 'EUR'
+        assert sj[0]['basis'] == 'per_unit'
+        assert p.rate_validity_until == date(2026, 12, 31)
 
 
 def test_capture_links_vendor_reply_at_ingest():

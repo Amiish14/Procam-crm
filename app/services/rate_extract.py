@@ -39,13 +39,20 @@ Answer with JSON only, exactly these keys:
   "base_rate": number or null,          // the main quoted rate, number only
   "currency": "USD"/"EUR"/"INR"/... or null,
   "unit": "per container"/"per 20ft"/"per 40ft"/"per shipment"/"lumpsum"/... or null,
-  "surcharges": [ {"name": "BAF", "amount": number, "currency": "USD"} ],  // [] if none
+  "surcharges": [ {"name": "BAF", "amount": number, "currency": "USD",
+                   "basis": "per_unit" or "per_shipment"} ],  // [] if none
   "all_in": number or null,             // total incl. surcharges if the vendor gives one
   "validity": "as written, e.g. 15 days / till 31 Dec" or null,
+  "valid_until": "YYYY-MM-DD" or null,  // the LAST day the rate is valid, ONLY if a concrete date is given (not '15 days')
   "transit_time": "as written, e.g. 14 days" or null,
   "remarks": "anything important in under 20 words" or null,
   "confidence": 0-100                   // how sure you are of base_rate + currency
 }
+
+For each surcharge, set "basis": "per_unit" when it is charged per container / per \
+vehicle / per unit (THC, BAF, ISPS and most line charges usually are), or \
+"per_shipment" when it is charged once per booking / BL (documentation, BL fee, \
+seal, courier). If unsure, use "per_unit".
 
 If the email quotes no rate at all, set base_rate null and confidence low."""
 
@@ -136,9 +143,19 @@ def _parse(raw):
     surch = []
     for s in (data.get('surcharges') or []):
         if isinstance(s, dict):
+            basis = str(s.get('basis') or '').strip().lower()
+            if basis not in ('per_unit', 'per_shipment'):
+                basis = 'per_unit'
             surch.append({'name': str(s.get('name') or '')[:40],
                           'amount': _num(s.get('amount')),
-                          'currency': str(s.get('currency') or '')[:8] or None})
+                          'currency': str(s.get('currency') or '')[:8] or None,
+                          'basis': basis})
+    vu = str(data.get('valid_until') or '').strip()[:10]
+    try:
+        from datetime import datetime as _dt
+        vu = _dt.strptime(vu, '%Y-%m-%d').date().isoformat() if vu else None
+    except ValueError:
+        vu = None
     out = {
         'base_rate': _num(data.get('base_rate')),
         'currency': (str(data.get('currency') or '').strip().upper()[:8]
@@ -147,6 +164,7 @@ def _parse(raw):
         'surcharges': surch,
         'all_in': _num(data.get('all_in')),
         'validity': (str(data.get('validity') or '').strip()[:80] or None),
+        'valid_until': vu,
         'transit_time': (str(data.get('transit_time') or '').strip()[:60]
                          or None),
         'remarks': (str(data.get('remarks') or '').strip()[:200] or None),
