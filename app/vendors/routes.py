@@ -715,6 +715,74 @@ def line_vendor_suggest_rate(line_id, pick_id):
     return redirect(url_for('vendors.line_compare', line_id=line_id))
 
 
+@bp.route('/rfq-line/<int:line_id>/vendor/<int:pick_id>/apply-suggestion',
+          methods=['POST'])
+@_signed_in
+def line_vendor_apply_suggestion(line_id, pick_id):
+    """Apply the AI-read suggestion to the pick — base rate, currency and the
+    structured surcharges — so the landed-cost all-in can be computed. A
+    confirm step, not an auto-apply: the desk clicked it, and still reviews
+    and awards."""
+    import json as _json
+    from datetime import datetime as _dt
+    from app import db
+    from app.models.rate_vendor import RateSourcingLineVendor
+    p = RateSourcingLineVendor.query.filter_by(
+        id=pick_id, rate_sourcing_line_id=line_id).first()
+    if p is None:
+        abort(404)
+    if not p.suggested_json:
+        flash('No suggestion to apply — read the reply first.', 'error')
+        return redirect(url_for('vendors.line_compare', line_id=line_id))
+    try:
+        sg = _json.loads(p.suggested_json)
+    except Exception:
+        sg = {}
+    if sg.get('base_rate') is not None:
+        p.rate_amount = sg['base_rate']
+        p.rate_currency = (sg.get('currency') or p.rate_currency or 'USD')
+    p.surcharges_json = _json.dumps([
+        {'name': (s.get('name') or '')[:40], 'amount': s.get('amount'),
+         'currency': (s.get('currency') or '').upper()[:8] or None}
+        for s in (sg.get('surcharges') or []) if s.get('amount') is not None])
+    rem = []
+    if sg.get('validity'):
+        rem.append('valid ' + sg['validity'])
+    if sg.get('transit_time'):
+        rem.append('transit ' + sg['transit_time'])
+    if sg.get('remarks'):
+        rem.append(sg['remarks'])
+    if rem:
+        p.rate_remarks = ' | '.join(rem)[:240]
+    if p.status in ('selected', 'sent'):
+        p.status = 'responded'
+    p.responded_at = p.responded_at or _dt.utcnow()
+    db.session.commit()
+    flash('Applied the suggested rate and surcharges — review the all-in and '
+          'award when ready.', 'success')
+    return redirect(url_for('vendors.line_compare', line_id=line_id))
+
+
+@bp.route('/rfq-line/<int:line_id>/units', methods=['POST'])
+@_signed_in
+def line_set_units(line_id):
+    """How many units the quoted rate multiplies by for the line total."""
+    from app import db
+    from app.models.rfq import RateSourcingLine
+    line = RateSourcingLine.query.get(line_id)
+    if line is None:
+        abort(404)
+    try:
+        u = int(request.form.get('units') or 1)
+    except (TypeError, ValueError):
+        u = 1
+    line.units = max(1, u)
+    db.session.commit()
+    flash(f'Line units set to {line.units} — the line total is the per-unit '
+          f'rate times {line.units}.', 'success')
+    return redirect(url_for('vendors.line_compare', line_id=line_id))
+
+
 @bp.route('/rfq-line/<int:line_id>/compare')
 @_signed_in
 def line_compare(line_id):
@@ -754,6 +822,23 @@ def line_compare(line_id):
     currencies = {_cur(p) for p in quoted}
     mixed_currency = len(currencies) > 1
     awarded_id = next((p.id for p in picks if p.status == 'awarded'), None)
+
+    # Landed cost in INR (base x units + surcharges), so vendors in different
+    # currencies compare like-for-like. The lowest all-in wins when every
+    # quoted vendor could be converted; otherwise fall back to per-currency.
+    from app.services import rate_costing
+    units = line.units or 1
+    landed = {}
+    for p in picks:
+        if p.rate_amount is not None:
+            d = rate_costing.landed_inr(p, units)
+            d['surcharges'] = rate_costing.surcharges_of(p)
+            d['line_total'] = p.rate_amount * units
+            landed[p.id] = d
+    allin_ids = {pid: d['all_in_inr'] for pid, d in landed.items()
+                 if d.get('all_in_inr') is not None}
+    best_allin_id = (min(allin_ids, key=allin_ids.get) if allin_ids else None)
+    all_quoted_have_allin = bool(quoted) and len(allin_ids) == len(quoted)
     # A read of each vendor's reply into suggested fields, where one exists.
     import json as _json
     from app.services import rate_extract
@@ -791,6 +876,9 @@ def line_compare(line_id):
                            mixed_currency=mixed_currency,
                            suggestions=suggestions,
                            reader_on=rate_extract.is_enabled(),
+                           units=units, landed=landed,
+                           best_allin_id=best_allin_id,
+                           all_quoted_have_allin=all_quoted_have_allin,
                            n_quoted=len(quoted), n_total=len(picks))
 
 

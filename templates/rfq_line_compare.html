@@ -43,6 +43,12 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn">Scan inbox for replies</button>
       </form>
+      <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/units" style="display:inline-flex;align-items:center;gap:.3rem;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label style="font-size:.72rem;color:#6B7280;">Units ×</label>
+        <input name="units" type="number" min="1" value="{{ units }}" style="width:3.5rem;">
+        <button type="submit" class="btn tiny">Set</button>
+      </form>
     </div>
   </div>
 
@@ -50,8 +56,10 @@
     <div class="vm-flash {{ cat }}">{{ msg }}</div>
   {% endfor %}
 
-  {% if mixed_currency %}
-    <div class="vm-flash error">Rates are in different currencies — the <b>lowest in each currency</b> is marked, grouped by currency. There is no single cross-currency “lowest”; convert to one currency for a direct comparison.</div>
+  {% if all_quoted_have_allin %}
+    <div class="vm-flash success">Vendors compared on <b>landed all-in in INR</b> (per-unit rate × {{ units }} unit(s) + surcharges, converted at the Exchange Rates master). The lowest all-in is marked.</div>
+  {% elif mixed_currency %}
+    <div class="vm-flash error">Rates are in different currencies and not every one could be converted to a landed all-in (set the missing rates under Master Data → Exchange Rates). Until then the <b>lowest in each currency</b> is marked; there is no single cross-currency “lowest”.</div>
   {% endif %}
 
   <section class="rfq-card">
@@ -61,14 +69,16 @@
       </tr></thead>
       <tbody>
       {% for p in picks %}
-        <tr class="{{ 'best' if p.id in best_ids else '' }}">
+        {% set ld = landed.get(p.id) %}
+        {% set is_low = (p.id == best_allin_id) if all_quoted_have_allin else (p.id in best_ids) %}
+        <tr class="{{ 'best' if is_low else '' }}">
           <td><strong>{{ p.vendor.name if p.vendor else '—' }}</strong>
-              {% if p.id in best_ids %}<span class="cmp-best">LOWEST{% if mixed_currency %} · {{ (p.rate_currency or '').upper() }}{% endif %}</span>{% endif %}
+              {% if is_low %}<span class="cmp-best">LOWEST{% if all_quoted_have_allin %} landed{% elif mixed_currency %} · {{ (p.rate_currency or '').upper() }}{% endif %}</span>{% endif %}
               {% if p.id == awarded_id %}<span class="cmp-best" style="background:#1D4ED8;">AWARDED</span>{% endif %}
               {% if p.rate_amount is not none and p.id != awarded_id %}
               <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/award" style="display:inline;margin-left:.4rem;"
-                    {% if p.id not in best_ids %}
-                    onsubmit="var r=prompt('This is not the lowest quote{% if mixed_currency %} in its currency{% endif %}. Reason for awarding {{ p.vendor.name if p.vendor else "this vendor" }} instead:'); if(r===null||!r.trim()){return false;} this.award_reason.value=r; return true;"
+                    {% if not is_low %}
+                    onsubmit="var r=prompt('This is not the lowest {% if all_quoted_have_allin %}landed all-in{% elif mixed_currency %}quote in its currency{% else %}quote{% endif %}. Reason for awarding {{ p.vendor.name if p.vendor else "this vendor" }} instead:'); if(r===null||!r.trim()){return false;} this.award_reason.value=r; return true;"
                     {% else %}
                     onsubmit="return confirm('Award {{ p.vendor.name if p.vendor else "this vendor" }} and hand its rate to the quote?');"
                     {% endif %}>
@@ -83,7 +93,19 @@
               {% if p.reply_received_at %}
               <div style="color:#065F46;font-size:.72rem;margin-top:2px;">✉ replied {{ p.reply_received_at | ist }}{% if p.reply_subject %} · <span style="color:#6B7280;">{{ p.reply_subject[:60] }}</span>{% endif %}</div>
               {% endif %}</td>
-          <td>{{ p.status }}</td>
+          <td>{{ p.status }}
+            {% if ld %}
+            <div style="margin-top:.3rem;font-size:.72rem;">
+              {% if ld.line_total is not none %}<div style="color:#374151;">Line total: {{ '{:,.0f}'.format(ld.line_total) }} {{ (p.rate_currency or '').upper() }} <span style="color:#9CA3AF;">({{ units }}×)</span></div>{% endif %}
+              {% if ld.surcharges %}<div style="color:#6B7280;">+ {% for s in ld.surcharges %}{{ s.name }} {{ s.amount }} {{ s.currency or '' }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+              {% if ld.all_in_inr is not none %}
+                <div style="font-weight:700;color:#065F46;">All-in ₹{{ '{:,.0f}'.format(ld.all_in_inr) }}</div>
+              {% elif ld.fx_missing %}
+                <div style="color:#B45309;">All-in needs a rate for {{ ld.fx_missing|join(', ') }} (Master Data → Exchange Rates)</div>
+              {% endif %}
+            </div>
+            {% endif %}
+          </td>
           <td>
             {% if reader_on and p.reply_received_at %}
               {% set sg = suggestions.get(p.id) %}
@@ -98,12 +120,11 @@
                 </div>
                 {% if sg.surcharges %}<div style="color:#6B7280;">+ {% for s in sg.surcharges %}{{ s.name }} {{ s.amount }} {{ s.currency or '' }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
                 {% if sg.remarks %}<div style="color:#6B7280;">{{ sg.remarks }}</div>{% endif %}
-                <button type="button" class="btn tiny" style="margin-top:.3rem;"
-                        onclick="useSuggest(this)"
-                        data-rate="{{ sg.all_in if sg.all_in is not none else (sg.base_rate if sg.base_rate is not none else '') }}"
-                        data-cur="{{ sg.currency or '' }}"
-                        data-rem="{{ sg._rem or sg.remarks or '' }}">Use these numbers</button>
-                <span style="color:#9CA3AF;">check against the reply before saving</span>
+                <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/apply-suggestion" style="display:inline;margin-top:.3rem;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn tiny">Use these numbers</button>
+                </form>
+                <span style="color:#9CA3AF;">applies the rate + surcharges; review the all-in and award</span>
               </div>
               {% else %}
               <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/suggest-rate" style="display:inline;margin-bottom:.4rem;">

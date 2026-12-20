@@ -432,6 +432,91 @@ def test_rate_sourcing_reply_is_not_a_customer_lead():
         assert d2.klass != lead_intake.Klass.RATE_SOURCING or d2.step != 3
 
 
+def test_landed_all_in_converts_to_inr():
+    from decimal import Decimal
+    from app import db
+    from app.models.master_data import MasterItem
+    from app.models.rate_vendor import RateSourcingLineVendor
+    from app.services import rate_costing
+    import json as _json
+    with flask_app.app_context():
+        for code, rate in (('USD', 83), ('EUR', 90)):
+            if not MasterItem.query.filter_by(list_key='fx_rate',
+                                              code=code).first():
+                db.session.add(MasterItem(
+                    list_key='fx_rate', code=code, label=code,
+                    meta={'inr_per_unit': rate}, is_active=True))
+        db.session.commit()
+        v1 = _mk_vendor('Landed Carrier', 'lc@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+        pick = RateSourcingLineVendor(
+            rate_sourcing_line_id=lid, vendor_id=v1, status='responded',
+            rate_amount=Decimal('2450'), rate_currency='USD',
+            surcharges_json=_json.dumps([
+                {'name': 'EU ETS', 'amount': 85, 'currency': 'EUR'}]))
+        db.session.add(pick)
+        db.session.commit()
+        d = rate_costing.landed_inr(pick, units=2)
+        # base 2450*83*2 = 406700 ; surcharge 85*90 = 7650 ; all-in 414350
+        assert d['base_inr'] == Decimal('406700')
+        assert d['surcharges_inr'] == Decimal('7650')
+        assert d['all_in_inr'] == Decimal('414350')
+        assert d['fx_missing'] == []
+
+
+def test_landed_flags_missing_fx():
+    from decimal import Decimal
+    from app import db
+    from app.models.rate_vendor import RateSourcingLineVendor
+    from app.services import rate_costing
+    with flask_app.app_context():
+        v1 = _mk_vendor('NoFx Carrier', 'nofx@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+        pick = RateSourcingLineVendor(
+            rate_sourcing_line_id=lid, vendor_id=v1, status='responded',
+            rate_amount=Decimal('1000'), rate_currency='ZZZ')
+        db.session.add(pick)
+        db.session.commit()
+        d = rate_costing.landed_inr(pick, units=1)
+        assert d['all_in_inr'] is None
+        assert 'ZZZ' in d['fx_missing']
+
+
+def test_apply_suggestion_persists_surcharges():
+    import json as _json
+    from datetime import datetime
+    from app import db
+    from app.models.rate_vendor import RateSourcingLineVendor
+    from app.models.mailops import LeadRawEmail
+    import uuid
+    with flask_app.app_context():
+        v1 = _mk_vendor('Apply Carrier', 'ap@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+        pick = RateSourcingLineVendor(
+            rate_sourcing_line_id=lid, vendor_id=v1, status='responded')
+        pick.reply_received_at = datetime.utcnow()
+        pick.suggested_json = _json.dumps({
+            'base_rate': 2450.0, 'currency': 'USD', 'unit': 'per 40HC',
+            'surcharges': [{'name': 'EU ETS', 'amount': 85.0,
+                            'currency': 'EUR'}],
+            'all_in': None, 'validity': '21-31 Dec', 'transit_time': '24 days',
+            'remarks': 'subject to space', 'confidence': 98})
+        db.session.add(pick)
+        db.session.commit()
+        pid = pick.id
+    c = _client()
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/apply-suggestion', data={},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        from decimal import Decimal
+        p = RateSourcingLineVendor.query.filter_by(id=pid).first()
+        assert p.rate_amount == Decimal('2450')
+        assert p.rate_currency == 'USD'
+        sj = _json.loads(p.surcharges_json)
+        assert sj and sj[0]['name'] == 'EU ETS' and sj[0]['currency'] == 'EUR'
+
+
 def test_capture_links_vendor_reply_at_ingest():
     from app.services import rate_reply
     from app import db

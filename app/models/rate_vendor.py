@@ -165,6 +165,11 @@ class RateSourcingLineVendor(db.Model):
     suggested_json = db.Column(db.Text)
     suggested_at = db.Column(db.DateTime)
 
+    #: Confirmed structured surcharges on this vendor's quote, as a JSON list
+    #: of {name, amount, currency}. Each converts to INR for the landed-cost
+    #: all-in, so vendors in different currencies compare like-for-like.
+    surcharges_json = db.Column(db.Text)
+
     created_by = db.Column(db.String(20))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

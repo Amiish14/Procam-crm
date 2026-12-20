@@ -199,6 +199,11 @@ class RateSourcingLine(db.Model):
     cargo               = db.Column(db.String(240))
     required_by         = db.Column(db.Date)
 
+    #: How many units the quoted rate is multiplied by for the line total
+    #: (e.g. 2 for 2x40HC). Vendors quote per unit; the comparison shows the
+    #: line total so vendors read like-for-like. Default 1.
+    units               = db.Column(db.Integer, default=1)
+
     sourcing_owner_id   = db.Column(db.String(20))          # emp_code
     supporting_user_ids = db.Column(db.JSON, default=list)
     vendor_source       = db.Column(db.String(240))
