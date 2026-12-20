@@ -104,7 +104,9 @@
                   <button type="submit" class="btn tiny" style="padding:0 .3rem;font-size:.62rem;">→ {% if s.basis == 'per_shipment' %}per unit{% else %}per shipment{% endif %}</button>
                 </form></div>{% endfor %}</div>{% endif %}
               {% if ld.all_in_inr is not none %}
-                <div style="font-weight:700;color:#065F46;">All-in ₹{{ '{:,.0f}'.format(ld.all_in_inr) }}</div>
+                <div style="font-weight:700;color:#065F46;">All-in ₹{{ '{:,.0f}'.format(ld.all_in_inr) }}
+                  {% if not ld.surcharges %}<span style="color:#B45309;font-weight:600;">⚠ freight only — no surcharges keyed</span>{% endif %}
+                </div>
               {% elif ld.fx_missing %}
                 <div style="color:#B45309;">All-in needs a rate for {{ ld.fx_missing|join(', ') }} (Master Data → Exchange Rates)</div>
               {% endif %}

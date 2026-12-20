@@ -71,7 +71,7 @@
     <div class="ml-card">
       <div class="ml-head">
         <div class="ml-to">To: <b>{{ m.vendor.name }}</b>
-          {% if m.has_email %}&lt;{{ m.vendor.email }}&gt;{% else %}<span class="ml-warn">— no email on this vendor, will be skipped</span>{% endif %}
+          {% if m.has_email %}&lt;{{ m.vendor.email }}&gt;{% endif %}
           {% if m.send_status == 'send' %}<span class="ml-send send">WILL SEND</span>
           {% elif m.send_status == 'blocked' %}<span class="ml-send blocked">BLOCKED — external, policy off</span>
           {% elif m.send_status == 'own' %}<span class="ml-send own">WILL SEND — Procam address, check this is right</span>

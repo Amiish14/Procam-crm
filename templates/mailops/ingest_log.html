@@ -78,9 +78,12 @@
         overridden by {{ r.overridden_by }}</div>
       {% endif %}</td>
     <td>
-      {% if r.outcome in ('skipped', 'error') and not r.lead_id %}
+      {% if r.outcome in ('skipped', 'error') and not r.lead_id
+            and 'rate_sourcing' not in (r.reason or '')|lower %}
       <button class="btn tiny" type="button"
               onclick="makeLead({{ r.id }}, this)">Create lead</button>
+      {% elif 'rate_sourcing' in (r.reason or '')|lower %}
+      <span style="font-size:11px;color:#6B7280;">vendor rate reply</span>
       {% endif %}
     </td>
   </tr>
