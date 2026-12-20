@@ -89,7 +89,7 @@ def make_key(*parts):
 def enqueue(*, to, subject, html, dedupe_key, event_key='', user_code=None,
             cc=None, text=None, attachments=None, entity_type=None,
             entity_id=None, not_before=None, batch_key=None, commit=True,
-            urgent=None, policy_version=None, render=None):
+            urgent=None, policy_version=None, render=None, purpose=None):
     """Queue one email. Returns the row, or None if it was not queued.
 
     Not queued means one of: no internal recipient, the person has
@@ -103,7 +103,7 @@ def enqueue(*, to, subject, html, dedupe_key, event_key='', user_code=None,
 
     try:
         recipients = [to] if isinstance(to, str) else list(to or [])
-        allowed, refused = mail_policy.check(recipients)
+        allowed, refused = mail_policy.check(recipients, purpose=purpose)
         if refused:
             log.error('outbox refused external recipient(s) %s for %r',
                       ', '.join(refused), subject[:60])

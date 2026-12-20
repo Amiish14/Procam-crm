@@ -329,6 +329,23 @@ def test_mixed_currencies_mark_lowest_per_currency_and_warn():
         assert min(by_cur['USD']) == Decimal('900')
 
 
+def test_vendor_rfq_external_scope(monkeypatch):
+    from app.services import mail_policy
+    ext = 'carrier@maersk.test'
+    own = 'tms@procamgroup.in'
+    # flag off: external blocked for every purpose
+    monkeypatch.delenv('CRM_VENDOR_MAIL_EXTERNAL', raising=False)
+    monkeypatch.delenv('CRM_EMAIL_ALLOW_EXTERNAL', raising=False)
+    assert mail_policy.check([ext], purpose='vendor_rfq') == ([], [ext])
+    # flag on: external allowed ONLY for the vendor_rfq purpose
+    monkeypatch.setenv('CRM_VENDOR_MAIL_EXTERNAL', 'true')
+    assert mail_policy.check([ext], purpose='vendor_rfq') == ([ext], [])
+    # same flag must NOT open external for ordinary CRM mail
+    assert mail_policy.check([ext]) == ([], [ext])
+    # internal always allowed regardless
+    assert mail_policy.check([own]) == ([own], [])
+
+
 def test_editing_awarded_rate_keeps_award_and_resyncs_line():
     c = _client()
     with flask_app.app_context():

@@ -54,6 +54,18 @@ def external_allowed():
     return raw in ('1', 'true', 'yes', 'on')
 
 
+def vendor_external_allowed():
+    """A narrow exception to the hard block, for rate-sourcing vendor mail
+    ONLY. These messages are MEANT to go to external carriers, carry no
+    client document, and strip the client name. This never lifts the block
+    for any other CRM mail (owner notices, the Thursday pack, health
+    reports) — only a recipient list passed with purpose='vendor_rfq' is
+    affected. Off until CRM_VENDOR_MAIL_EXTERNAL is set, a deliberate ops
+    decision like external_allowed()."""
+    raw = (os.environ.get('CRM_VENDOR_MAIL_EXTERNAL') or '').strip().lower()
+    return raw in ('1', 'true', 'yes', 'on')
+
+
 def domain_of(address):
     addr = (address or '').strip().lower()
     # Tolerate "Name <a@b.com>" — the transport is given bare addresses
@@ -77,20 +89,25 @@ def is_internal(address):
     return False
 
 
-def check(recipients):
+def check(recipients, purpose=None):
     """Split a recipient list. Returns (allowed, blocked).
 
     `blocked` carries the addresses as given, so the Email Health screen
     can show exactly what was refused and the administrator can decide
     whether the person's address on file is wrong or the domain belongs
     on the list.
+
+    `purpose='vendor_rfq'` opens external addresses ONLY when the vendor
+    exception is switched on — nothing else and no other caller.
     """
+    ext = external_allowed() or (
+        purpose == 'vendor_rfq' and vendor_external_allowed())
     allowed, blocked = [], []
     for raw in recipients or []:
         addr = (raw or '').strip()
         if not addr:
             continue
-        if external_allowed() or is_internal(addr):
+        if ext or is_internal(addr):
             allowed.append(addr)
         else:
             blocked.append(addr)
