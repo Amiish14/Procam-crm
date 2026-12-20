@@ -318,6 +318,73 @@ def line_mails_preview(line_id):
     return render_template('rfq_line_mails.html', line=line, mails=mails)
 
 
+def _rfq_followup_mail(line, vendor, n):
+    """A short reminder for a vendor who hasn't replied. Client-free, same
+    reference as the original, worded by how many reminders have gone."""
+    from markupsafe import escape as _e
+    subject0, _ = _rfq_vendor_mail(line, vendor)
+    subject = f'Reminder {n}: {subject0}' if n > 1 else f'Reminder: {subject0}'
+    lane = f"{line.origin or '?'} → {line.destination or '?'}"
+    nth = {1: 'a gentle reminder', 2: 'a second reminder'}.get(
+        n, f'reminder {n}')
+    html = (
+        f'<p>Dear {_e(vendor.name)},</p>'
+        f'<p>This is {nth} on our rate request for '
+        f'<b>{_e(line.service)}</b> on <b>{_e(lane)}</b>. We would be '
+        f'grateful for your best rate at your earliest, with validity.</p>'
+        f'<p>Thank you.</p>'
+        f'<p>Pricing Desk<br>Procam Logistics</p>')
+    return subject, html
+
+
+@bp.route('/rfq-line/<int:line_id>/mails/followup', methods=['POST'])
+@_signed_in
+def line_mails_followup(line_id):
+    """Send a reminder to every selected vendor that was asked but has not
+    replied and has not quoted a rate. Same mail-policy gate as the first
+    send."""
+    from app import db
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    from app.services import outbox
+    line = RateSourcingLine.query.get(line_id)
+    if line is None:
+        abort(404)
+    picks = (RateSourcingLineVendor.query
+             .filter_by(rate_sourcing_line_id=line_id).all())
+    sent, blocked, skipped = 0, 0, 0
+    for p in picks:
+        # a non-responder: no reply recorded and no rate keyed yet
+        if p.reply_received_at is not None or p.rate_amount is not None:
+            skipped += 1
+            continue
+        if p.vendor is None or not (p.vendor.email or '').strip():
+            skipped += 1
+            continue
+        n = (p.follow_up_count or 0) + 1
+        subject, html = _rfq_followup_mail(line, p.vendor, n)
+        row = outbox.enqueue(
+            to=p.vendor.email.strip(), subject=subject, html=html,
+            dedupe_key=f'rfq-rate-followup:{line_id}:{p.vendor_id}:{n}',
+            event_key='rfq.rate_followup',
+            entity_type='RateSourcingLine', entity_id=line_id)
+        if row is None:
+            blocked += 1
+        else:
+            p.follow_up_count = n
+            p.last_followup_at = datetime.utcnow()
+            sent += 1
+    db.session.commit()
+    msg = f'{sent} reminder(s) queued.'
+    if skipped:
+        msg += f' {skipped} skipped (already replied/quoted or no email).'
+    if blocked:
+        msg += (f' {blocked} not sent — the CRM mail policy does not allow '
+                f'those external recipients yet.')
+    flash(msg, 'success' if sent else 'error')
+    return redirect(url_for('vendors.line_mails_preview', line_id=line_id))
+
+
 @bp.route('/rfq-line/<int:line_id>/mails/send', methods=['POST'])
 @_signed_in
 def line_mails_send(line_id):

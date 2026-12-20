@@ -379,3 +379,32 @@ def test_reply_scan_ignores_unrelated_mail():
         p = RateSourcingLineVendor.query.filter_by(
             rate_sourcing_line_id=lid, vendor_id=v1).first()
         assert p.reply_received_at is None
+
+
+def test_followup_targets_only_non_responders():
+    # internal-domain emails so the outbox accepts them (external are blocked
+    # by mail policy); the point under test is WHO gets a reminder.
+    c = _client()
+    with flask_app.app_context():
+        from app import db
+        from app.models.rate_vendor import RateSourcingLineVendor
+        vnr = _mk_vendor('Silent Co', 'silent@procamgroup.in', 'shipping_line')
+        vok = _mk_vendor('Quoted Co', 'quoted@procamgroup.in', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c.post(f'/rfq-line/{lid}/vendors',
+           data={'vendor_ids': [str(vnr), str(vok)]}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        picks = {r.vendor_id: r.id for r in RateSourcingLineVendor.query
+                 .filter_by(rate_sourcing_line_id=lid).all()}
+    # vok has quoted a rate -> must be skipped by the follow-up
+    c.post(f'/rfq-line/{lid}/vendor/{picks[vok]}/rate',
+           data={'rate_amount': '900', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    c.post(f'/rfq-line/{lid}/mails/followup', follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        nr = db.session.get(RateSourcingLineVendor, picks[vnr])
+        ok = db.session.get(RateSourcingLineVendor, picks[vok])
+        assert (nr.follow_up_count or 0) == 1      # reminded
+        assert (ok.follow_up_count or 0) == 0      # skipped (already quoted)

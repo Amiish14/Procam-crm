@@ -143,6 +143,10 @@ class RateSourcingLineVendor(db.Model):
     reply_subject = db.Column(db.String(500))
     reply_from = db.Column(db.String(320))
 
+    #: Reminders sent to a vendor who was asked but has not replied.
+    follow_up_count = db.Column(db.Integer, default=0)
+    last_followup_at = db.Column(db.DateTime)
+
     created_by = db.Column(db.String(20))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

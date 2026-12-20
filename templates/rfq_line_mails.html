@@ -53,6 +53,12 @@
       <button type="submit" class="btn btn-primary">Send to selected vendors</button>
       <span style="color:#9CA3AF;font-size:.8rem;margin-left:.5rem;">Sends from tms@procamgroup.in. External-vendor sending depends on the CRM mail policy.</span>
     </form>
+    <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/mails/followup" style="margin:.4rem 0 .8rem;"
+          onsubmit="return confirm('Send a reminder to every selected vendor that has not replied or quoted?');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn">Send follow-up to non-responders</button>
+      <span style="color:#9CA3AF;font-size:.8rem;margin-left:.5rem;">Skips vendors who have replied or whose rate is in.</span>
+    </form>
 
     {% for m in mails %}
     <div class="ml-card">
@@ -60,7 +66,7 @@
         <div class="ml-to">To: <b>{{ m.vendor.name }}</b>
           {% if m.has_email %}&lt;{{ m.vendor.email }}&gt;{% else %}<span class="ml-warn">— no email on this vendor, will be skipped</span>{% endif %}
         </div>
-        <span class="ml-st {{ m.pick.status }}">{{ m.pick.status }}{% if m.pick.sent_at %} · {{ m.pick.sent_at.strftime('%d-%m %H:%M') }}{% endif %}</span>
+        <span class="ml-st {{ m.pick.status }}">{{ m.pick.status }}{% if m.pick.sent_at %} · {{ m.pick.sent_at.strftime('%d-%m %H:%M') }}{% endif %}{% if m.pick.follow_up_count %} · {{ m.pick.follow_up_count }} reminder(s){% endif %}</span>
       </div>
       <div class="ml-subj">Subject: {{ m.subject }}</div>
       <div class="ml-body">{{ m.html | safe }}</div>
