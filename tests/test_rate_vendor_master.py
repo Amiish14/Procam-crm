@@ -201,3 +201,19 @@ def test_pick_vendors_for_a_line_then_resave_removes_unticked():
         got = {r.vendor_id for r in RateSourcingLineVendor.query
                .filter_by(rate_sourcing_line_id=lid).all()}
         assert got == {v1}
+
+
+def test_chosen_vendor_is_shown_even_when_filtered_out():
+    """A chosen vendor must still render (checked) when a search filter would
+    otherwise hide it — or saving on a filtered view would drop it."""
+    c = _client()
+    with flask_app.app_context():
+        v1 = _mk_vendor('Alpha Carrier', 'alpha@x.test', 'shipping_line')
+        _mk_vendor('Beta Carrier', 'beta@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c.post(f'/rfq-line/{lid}/vendors', data={'vendor_ids': [str(v1)]},
+           follow_redirects=True)
+    # filter for Beta — Alpha (chosen) must still appear, and checked
+    page = c.get(f'/rfq-line/{lid}/vendors?q=Beta').get_data(as_text=True)
+    assert 'Alpha Carrier' in page
+    assert f'value="{v1}" checked' in page
