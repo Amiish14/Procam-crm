@@ -74,11 +74,21 @@ def db_or(*clauses):
     return db.or_(*clauses)
 
 
+_VFIELDS = ('name', 'email', 'phone', 'category_code', 'services',
+            'lanes', 'country', 'website', 'relationship_notes')
+
+
+def _form_from_vendor(v):
+    if v is None:
+        return {}
+    return {k: (getattr(v, k) or '') for k in _VFIELDS}
+
+
 @bp.route('/vendors/new')
 @_signed_in
 def vendor_new():
-    return render_template('vendor_form.html', vendor=None,
-                           categories=_categories())
+    return render_template('vendor_form.html', vendor=None, form={},
+                           error=None, categories=_categories())
 
 
 @bp.route('/vendors', methods=['POST'])
@@ -88,8 +98,10 @@ def vendor_create():
     from app.models.rate_vendor import RateVendor
     name = (request.form.get('name') or '').strip()
     if not name:
-        flash('A vendor needs a name.', 'error')
-        return redirect(url_for('vendors.vendor_new'))
+        return render_template('vendor_form.html', vendor=None,
+                               form=request.form,
+                               error='A vendor needs a name.',
+                               categories=_categories()), 400
     v = RateVendor(
         name=name,
         email=(request.form.get('email') or '').strip() or None,
@@ -115,6 +127,7 @@ def vendor_edit(vid):
     if v is None:
         abort(404)
     return render_template('vendor_form.html', vendor=v,
+                           form=_form_from_vendor(v), error=None,
                            categories=_categories())
 
 
@@ -128,8 +141,10 @@ def vendor_update(vid):
         abort(404)
     name = (request.form.get('name') or '').strip()
     if not name:
-        flash('A vendor needs a name.', 'error')
-        return redirect(url_for('vendors.vendor_edit', vid=vid))
+        return render_template('vendor_form.html', vendor=v,
+                               form=request.form,
+                               error='A vendor needs a name.',
+                               categories=_categories()), 400
     v.name = name
     v.email = (request.form.get('email') or '').strip() or None
     v.phone = (request.form.get('phone') or '').strip() or None
@@ -301,21 +316,40 @@ def line_mails_preview(line_id):
     vendors, client removed, before anything is sent."""
     from app.models.rfq import RateSourcingLine
     from app.models.rate_vendor import RateSourcingLineVendor
+    from app.services import mail_policy
     line = RateSourcingLine.query.get(line_id)
     if line is None:
         abort(404)
     picks = (RateSourcingLineVendor.query
              .filter_by(rate_sourcing_line_id=line_id)
              .order_by(RateSourcingLineVendor.id).all())
+    ext_open = mail_policy.external_allowed()
     mails = []
     for p in picks:
         if p.vendor is None:
             continue
         subject, html = _rfq_vendor_mail(line, p.vendor)
+        email = (p.vendor.email or '').strip()
+        on_own = bool(email) and mail_policy.is_internal(email)
+        # What pressing Send would do, decided now so no one has to guess:
+        #   none   — no address on file
+        #   own    — a Procam address; policy WOULD send it (unusual for a
+        #            vendor — flag it so an internal address isn't mailed by mistake)
+        #   send   — external and the external switch is on; would send
+        #   blocked— external and the switch is off; policy refuses it
+        if not email:
+            send_status = 'none'
+        elif on_own:
+            send_status = 'own'
+        elif ext_open:
+            send_status = 'send'
+        else:
+            send_status = 'blocked'
         mails.append({'pick': p, 'vendor': p.vendor,
                       'subject': subject, 'html': html,
-                      'has_email': bool((p.vendor.email or '').strip())})
-    return render_template('rfq_line_mails.html', line=line, mails=mails)
+                      'has_email': bool(email), 'send_status': send_status})
+    return render_template('rfq_line_mails.html', line=line, mails=mails,
+                           external_open=ext_open)
 
 
 def _rfq_followup_mail(line, vendor, n):
@@ -455,7 +489,12 @@ def line_vendor_rate(line_id, pick_id):
             return redirect(url_for('vendors.line_compare', line_id=line_id))
     else:
         p.rate_amount = None
-    p.rate_currency = (request.form.get('rate_currency') or '').strip().upper() or None
+    # A rate with no currency can't be compared; default to USD (ocean/air
+    # norm) when an amount is given but the box was left blank.
+    cur = (request.form.get('rate_currency') or '').strip().upper()
+    if not cur and p.rate_amount is not None:
+        cur = 'USD'
+    p.rate_currency = cur or None
     val = (request.form.get('rate_validity_until') or '').strip()
     if val:
         try:
@@ -513,8 +552,12 @@ def line_vendor_award(line_id, pick_id):
             rate_sourcing_line_id=line_id).all():
         if q.id == pick_id:
             q.status = 'awarded'
+            q.award_reason = reason or None
+            q.awarded_at = datetime.utcnow()
         elif q.status == 'awarded':
             q.status = 'responded' if q.rate_amount is not None else 'selected'
+            q.award_reason = None
+            q.awarded_at = None
     db.session.commit()
     flash(f'Awarded {p.vendor.name if p.vendor else "vendor"} — buy rate '
           f'handed to the quote.', 'success')
@@ -550,21 +593,31 @@ def line_compare(line_id):
     picks = (RateSourcingLineVendor.query
              .filter_by(rate_sourcing_line_id=line_id).all())
 
-    def _sort_key(p):
-        # quoted rates first (ascending); un-quoted last
-        if p.rate_amount is None:
-            return (1, Decimal(0))
-        return (0, p.rate_amount)
-    picks.sort(key=_sort_key)
     quoted = [p for p in picks if p.rate_amount is not None]
-    # Only call a LOWEST when every quoted rate is in the SAME currency — a
-    # bare-number comparison across currencies would crown the wrong vendor.
-    currencies = {(p.rate_currency or '').upper() for p in quoted}
+
+    def _cur(p):
+        return (p.rate_currency or '').upper() or '—'
+
+    # Lowest WITHIN each currency, so a comparison never crosses currencies.
+    # best_ids holds one winner per currency; with a single currency that is
+    # the one overall lowest.
+    best_ids = set()
+    for cur in {_cur(p) for p in quoted}:
+        same = [p for p in quoted if _cur(p) == cur]
+        if same:
+            best_ids.add(min(same, key=lambda p: p.rate_amount).id)
+    # Group rows by currency (quoted first), ascending within each currency;
+    # un-quoted vendors last. Never one raw-number sort across currencies.
+    def _sort_key(p):
+        if p.rate_amount is None:
+            return (1, 'zzz', Decimal(0))
+        return (0, _cur(p), p.rate_amount)
+    picks.sort(key=_sort_key)
+    currencies = {_cur(p) for p in quoted}
     mixed_currency = len(currencies) > 1
-    best_id = (quoted[0].id if (quoted and not mixed_currency) else None)
     awarded_id = next((p.id for p in picks if p.status == 'awarded'), None)
     return render_template('rfq_line_compare.html', line=line,
-                           picks=picks, best_id=best_id,
+                           picks=picks, best_ids=best_ids,
                            awarded_id=awarded_id,
                            mixed_currency=mixed_currency,
                            n_quoted=len(quoted), n_total=len(picks))

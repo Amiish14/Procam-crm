@@ -51,7 +51,7 @@
   {% endfor %}
 
   {% if mixed_currency %}
-    <div class="vm-flash error">Rates are quoted in different currencies — no single “lowest” is marked. Convert to one currency to compare, or compare manually.</div>
+    <div class="vm-flash error">Rates are in different currencies — the <b>lowest in each currency</b> is marked, grouped by currency. There is no single cross-currency “lowest”; convert to one currency for a direct comparison.</div>
   {% endif %}
 
   <section class="rfq-card">
@@ -61,14 +61,14 @@
       </tr></thead>
       <tbody>
       {% for p in picks %}
-        <tr class="{{ 'best' if p.id == best_id else '' }}">
+        <tr class="{{ 'best' if p.id in best_ids else '' }}">
           <td><strong>{{ p.vendor.name if p.vendor else '—' }}</strong>
-              {% if p.id == best_id %}<span class="cmp-best">LOWEST</span>{% endif %}
+              {% if p.id in best_ids %}<span class="cmp-best">LOWEST{% if mixed_currency %} · {{ (p.rate_currency or '').upper() }}{% endif %}</span>{% endif %}
               {% if p.id == awarded_id %}<span class="cmp-best" style="background:#1D4ED8;">AWARDED</span>{% endif %}
               {% if p.rate_amount is not none and p.id != awarded_id %}
               <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/award" style="display:inline;margin-left:.4rem;"
-                    {% if best_id and p.id != best_id %}
-                    onsubmit="var r=prompt('This is not the lowest quote. Reason for awarding {{ p.vendor.name if p.vendor else "this vendor" }} instead:'); if(r===null||!r.trim()){return false;} this.award_reason.value=r; return true;"
+                    {% if p.id not in best_ids %}
+                    onsubmit="var r=prompt('This is not the lowest quote{% if mixed_currency %} in its currency{% endif %}. Reason for awarding {{ p.vendor.name if p.vendor else "this vendor" }} instead:'); if(r===null||!r.trim()){return false;} this.award_reason.value=r; return true;"
                     {% else %}
                     onsubmit="return confirm('Award {{ p.vendor.name if p.vendor else "this vendor" }} and hand its rate to the quote?');"
                     {% endif %}>
@@ -76,6 +76,9 @@
                 <input type="hidden" name="award_reason" value="">
                 <button type="submit" class="btn tiny">Use this rate</button>
               </form>
+              {% endif %}
+              {% if p.id == awarded_id and p.award_reason %}
+              <div style="color:#1D4ED8;font-size:.72rem;margin-top:2px;">Awarded over lowest — {{ p.award_reason }}</div>
               {% endif %}
               {% if p.reply_received_at %}
               <div style="color:#065F46;font-size:.72rem;margin-top:2px;">✉ replied {{ p.reply_received_at.strftime('%d-%m %H:%M') }}{% if p.reply_subject %} · <span style="color:#6B7280;">{{ p.reply_subject[:60] }}</span>{% endif %}</div>
@@ -87,7 +90,7 @@
               <label style="display:flex;flex-direction:column;font-size:.64rem;color:#6B7280;">RATE
                 <input class="rate" name="rate_amount" value="{{ p.rate_amount if p.rate_amount is not none else '' }}" placeholder="1500"></label>
               <label style="display:flex;flex-direction:column;font-size:.64rem;color:#6B7280;">CURRENCY
-                <input class="cur" name="rate_currency" value="{{ p.rate_currency or '' }}" placeholder="USD"></label>
+                <input class="cur" name="rate_currency" value="{{ p.rate_currency or 'USD' }}"></label>
               <label style="display:flex;flex-direction:column;font-size:.64rem;color:#6B7280;">VALID TILL
                 <input class="val" type="date" name="rate_validity_until" value="{{ p.rate_validity_until.isoformat() if p.rate_validity_until else '' }}"></label>
               <label style="display:flex;flex-direction:column;font-size:.64rem;color:#6B7280;">REMARKS

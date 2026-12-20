@@ -20,6 +20,11 @@
   .ml-st.selected{background:#EEF2FF;color:#3730A3;}
   .ml-st.sent{background:#ECFDF5;color:#065F46;}
   .ml-warn{color:#B45309;font-size:.8rem;}
+  .ml-send{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.68rem;font-weight:700;margin-left:.4rem;}
+  .ml-send.send{background:#16A34A;color:#fff;}
+  .ml-send.blocked{background:#9CA3AF;color:#fff;}
+  .ml-send.own{background:#F59E0B;color:#fff;}
+  .ml-send.none{background:#FEE2E2;color:#991B1B;}
   .vm-flash{padding:.5rem .8rem;border-radius:6px;margin:.4rem 0;font-size:.88rem;}
   .vm-flash.success{background:#ECFDF5;color:#065F46;border-left:4px solid #059669;}
   .vm-flash.error{background:#FEF2F2;color:#991B1B;border-left:4px solid #DC2626;}
@@ -51,7 +56,9 @@
           onsubmit="return confirm('Queue a rate request to each selected vendor with an email?');">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="btn btn-primary">Send to selected vendors</button>
-      <span style="color:#9CA3AF;font-size:.8rem;margin-left:.5rem;">Sends from tms@procamgroup.in. External-vendor sending depends on the CRM mail policy.</span>
+      <span style="color:#9CA3AF;font-size:.8rem;margin-left:.5rem;">Sends from tms@procamgroup.in.
+        {% if external_open %}External sending is ON — external vendors will be mailed.
+        {% else %}External sending is OFF — only Procam-domain addresses go out; external vendors are refused (shown per row below).{% endif %}</span>
     </form>
     <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/mails/followup" style="margin:.4rem 0 .8rem;"
           onsubmit="return confirm('Send a reminder to every selected vendor that has not replied or quoted?');">
@@ -65,6 +72,10 @@
       <div class="ml-head">
         <div class="ml-to">To: <b>{{ m.vendor.name }}</b>
           {% if m.has_email %}&lt;{{ m.vendor.email }}&gt;{% else %}<span class="ml-warn">— no email on this vendor, will be skipped</span>{% endif %}
+          {% if m.send_status == 'send' %}<span class="ml-send send">WILL SEND</span>
+          {% elif m.send_status == 'blocked' %}<span class="ml-send blocked">BLOCKED — external, policy off</span>
+          {% elif m.send_status == 'own' %}<span class="ml-send own">WILL SEND — Procam address, check this is right</span>
+          {% elif m.send_status == 'none' %}<span class="ml-send none">NO EMAIL — will be skipped</span>{% endif %}
         </div>
         <span class="ml-st {{ m.pick.status }}">{{ m.pick.status }}{% if m.pick.sent_at %} · {{ m.pick.sent_at.strftime('%d-%m %H:%M') }}{% endif %}{% if m.pick.follow_up_count %} · {{ m.pick.follow_up_count }} reminder(s){% endif %}</span>
       </div>

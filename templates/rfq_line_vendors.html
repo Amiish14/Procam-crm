@@ -43,13 +43,13 @@
   {% endfor %}
 
   <section class="rfq-card">
-    <form class="lv-bar" method="GET" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">
+    <div class="lv-bar">
       <div style="display:flex;flex-direction:column;gap:.2rem;">
         <label style="font-size:.72rem;color:#6B7280;font-weight:600;">Narrow suggestions</label>
-        <input type="text" name="q" value="{{ q }}" placeholder="name or email">
+        <input type="text" id="lvFilter" value="{{ q }}" placeholder="name or email" autocomplete="off">
       </div>
-      <button type="submit" class="btn">Filter</button>
-    </form>
+      <span id="lvCount" style="color:#9CA3AF;font-size:.8rem;padding-bottom:.4rem;"></span>
+    </div>
 
     <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -59,7 +59,7 @@
         </tr></thead>
         <tbody>
         {% for v in vendors %}
-          <tr>
+          <tr class="lv-row" data-name="{{ (v.name or '')|lower }}" data-email="{{ (v.email or '')|lower }}">
             <td><input type="checkbox" name="vendor_ids" value="{{ v.id }}" {% if v.id in chosen %}checked{% endif %}></td>
             <td><strong>{{ v.name }}</strong></td>
             <td>{% if v.category_code %}<span class="lv-cat">{{ category_labels.get(v.category_code, v.category_code) }}</span>{% else %}—{% endif %}</td>
@@ -85,5 +85,27 @@
     </form>
   </section>
 </div>
+<script>
+  // Client-side narrow: filter the already-loaded rows so ticks are never
+  // lost to a page reload. A chosen (ticked) row always stays visible.
+  (function(){
+    var box = document.getElementById('lvFilter');
+    var count = document.getElementById('lvCount');
+    var rows = Array.prototype.slice.call(document.querySelectorAll('tr.lv-row'));
+    function apply(){
+      var q = (box.value || '').trim().toLowerCase();
+      var shown = 0;
+      rows.forEach(function(r){
+        var cb = r.querySelector('input[type=checkbox]');
+        var hit = !q || (r.dataset.name.indexOf(q) > -1) || (r.dataset.email.indexOf(q) > -1);
+        var keep = hit || (cb && cb.checked);
+        r.style.display = keep ? '' : 'none';
+        if (keep) shown++;
+      });
+      count.textContent = shown + ' shown' + (q ? ' (ticked vendors always kept)' : '');
+    }
+    if (box) { box.addEventListener('input', apply); apply(); }
+  })();
+</script>
 </body>
 </html>

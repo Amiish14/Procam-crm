@@ -18,6 +18,9 @@
   .vf-grid input,.vf-grid select,.vf-grid textarea{padding:.45rem .55rem;border:1px solid #D1D5DB;border-radius:6px;font:inherit;}
   .vf-actions{margin-top:1rem;display:flex;gap:.6rem;}
   .req{color:#DC2626;}
+  .vf-err{max-width:760px;margin:0 0 1rem;padding:.6rem .8rem;border:1px solid #DC2626;background:#FEF2F2;color:#991B1B;border-radius:6px;font-weight:600;}
+  .vf-grid input.bad{border-color:#DC2626;background:#FEF2F2;}
+  .vf-field-err{color:#991B1B;font-size:.72rem;font-weight:600;}
 </style>
 </head>
 <body class="rfq-page">
@@ -32,50 +35,52 @@
   </div>
 
   <section class="rfq-card">
+    {% if error %}<div class="vf-err">{{ error }}</div>{% endif %}
     <form method="POST"
           action="{% if vendor %}{{ url_prefix }}/vendors/{{ vendor.id }}{% else %}{{ url_prefix }}/vendors{% endif %}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="vf-grid">
         <div class="fld wide">
           <label>Vendor name <span class="req">*</span></label>
-          <input type="text" name="name" required value="{{ (vendor.name or '') if vendor else '' }}" placeholder="e.g. Maersk Line">
+          <input type="text" name="name" required value="{{ form.get('name','') }}" placeholder="e.g. Maersk Line" {% if error %}class="bad" autofocus{% endif %}>
+          {% if error %}<span class="vf-field-err">{{ error }}</span>{% endif %}
         </div>
         <div class="fld">
           <label>Email (first line of contact)</label>
-          <input type="email" name="email" value="{{ (vendor.email or '') if vendor else '' }}" placeholder="sales@vendor.com">
+          <input type="email" name="email" value="{{ form.get('email','') }}" placeholder="sales@vendor.com">
         </div>
         <div class="fld">
           <label>Phone (optional)</label>
-          <input type="text" name="phone" value="{{ (vendor.phone or '') if vendor else '' }}" placeholder="reveal later when needed">
+          <input type="text" name="phone" value="{{ form.get('phone','') }}" placeholder="reveal later when needed">
         </div>
         <div class="fld">
           <label>Category</label>
           <select name="category_code">
             <option value="">— choose —</option>
             {% for c in categories %}
-              <option value="{{ c.code }}" {% if vendor and vendor.category_code == c.code %}selected{% endif %}>{{ c.label }}</option>
+              <option value="{{ c.code }}" {% if form.get('category_code') == c.code %}selected{% endif %}>{{ c.label }}</option>
             {% endfor %}
           </select>
         </div>
         <div class="fld">
           <label>Country</label>
-          <input type="text" name="country" value="{{ (vendor.country or '') if vendor else '' }}" placeholder="e.g. Denmark">
+          <input type="text" name="country" value="{{ form.get('country','') }}" placeholder="e.g. Denmark">
         </div>
         <div class="fld">
           <label>Services / modes</label>
-          <input type="text" name="services" value="{{ (vendor.services or '') if vendor else '' }}" placeholder="e.g. Ocean FCL, LCL, breakbulk">
+          <input type="text" name="services" value="{{ form.get('services','') }}" placeholder="e.g. Ocean FCL, LCL, breakbulk">
         </div>
         <div class="fld">
           <label>Trade lanes / regions</label>
-          <input type="text" name="lanes" value="{{ (vendor.lanes or '') if vendor else '' }}" placeholder="e.g. India–Europe, India–US East">
+          <input type="text" name="lanes" value="{{ form.get('lanes','') }}" placeholder="e.g. India–Europe, India–US East">
         </div>
         <div class="fld wide">
           <label>Website</label>
-          <input type="text" name="website" value="{{ (vendor.website or '') if vendor else '' }}" placeholder="https://…">
+          <input type="text" name="website" value="{{ form.get('website','') }}" placeholder="https://…">
         </div>
         <div class="fld wide">
           <label>Relationship &amp; past business</label>
-          <textarea name="relationship_notes" rows="3" placeholder="What we have moved with them, rate history, who we deal with…">{{ (vendor.relationship_notes or '') if vendor else '' }}</textarea>
+          <textarea name="relationship_notes" rows="3" placeholder="What we have moved with them, rate history, who we deal with…">{{ form.get('relationship_notes','') }}</textarea>
         </div>
       </div>
       <div class="vf-actions">

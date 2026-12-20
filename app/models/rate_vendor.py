@@ -147,6 +147,11 @@ class RateSourcingLineVendor(db.Model):
     follow_up_count = db.Column(db.Integer, default=0)
     last_followup_at = db.Column(db.DateTime)
 
+    #: Why this vendor was awarded over a cheaper quote, and when — shown
+    #: on the compare page and the RFQ line so the choice is auditable.
+    award_reason = db.Column(db.String(400))
+    awarded_at = db.Column(db.DateTime)
+
     created_by = db.Column(db.String(20))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

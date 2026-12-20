@@ -284,14 +284,16 @@ def test_rate_entry_and_comparison_marks_the_lowest():
     assert page.index('LOWEST') < page.index('Pricey Carrier')
 
 
-def test_mixed_currencies_mark_no_lowest_and_warn():
+def test_mixed_currencies_mark_lowest_per_currency_and_warn():
     c = _client()
     with flask_app.app_context():
         v1 = _mk_vendor('Euro Carrier', 'e@x.test', 'shipping_line')
         v2 = _mk_vendor('Dollar Carrier', 'd@x.test', 'shipping_line')
+        v3 = _mk_vendor('Dollar Two', 'd2@x.test', 'shipping_line')
         lid = _mk_line('Ocean')
     c.post(f'/rfq-line/{lid}/vendors',
-           data={'vendor_ids': [str(v1), str(v2)]}, follow_redirects=True)
+           data={'vendor_ids': [str(v1), str(v2), str(v3)]},
+           follow_redirects=True)
     with flask_app.app_context():
         from app.models.rate_vendor import RateSourcingLineVendor
         picks = {r.vendor_id: r.id for r in RateSourcingLineVendor.query
@@ -302,10 +304,98 @@ def test_mixed_currencies_mark_no_lowest_and_warn():
     c.post(f'/rfq-line/{lid}/vendor/{picks[v2]}/rate',
            data={'rate_amount': '1100', 'rate_currency': 'USD'},
            follow_redirects=True)
+    c.post(f'/rfq-line/{lid}/vendor/{picks[v3]}/rate',
+           data={'rate_amount': '900', 'rate_currency': 'USD'},
+           follow_redirects=True)
     page = c.get(f'/rfq-line/{lid}/compare').get_data(as_text=True)
-    # different currencies -> no LOWEST badge, and a warning is shown
-    assert 'LOWEST' not in page
+    # mixed currencies -> lowest within EACH currency is marked, plus a warning
     assert 'different currencies' in page
+    assert 'LOWEST' in page
+    assert '· USD' in page and '· EUR' in page
+    with flask_app.app_context():
+        from app.vendors.routes import line_compare  # noqa: F401
+    # EUR 1000 is EUR-lowest; USD 900 is USD-lowest; USD 1100 is not best
+    with flask_app.app_context():
+        from app.models.rfq import RateSourcingLine
+        from app.models.rate_vendor import RateSourcingLineVendor
+        from decimal import Decimal
+        rows = RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=lid).all()
+        by_cur = {}
+        for r in rows:
+            if r.rate_amount is not None:
+                by_cur.setdefault((r.rate_currency or '').upper(), []).append(
+                    r.rate_amount)
+        assert min(by_cur['USD']) == Decimal('900')
+
+
+def test_blank_name_rerenders_form_keeping_input():
+    c = _client()
+    before = None
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateVendor
+        before = RateVendor.query.count()
+    r = c.post('/vendors', data={'name': '', 'email': 'keep@me.test',
+                                 'country': 'Denmark'})
+    assert r.status_code == 400
+    page = r.get_data(as_text=True)
+    assert 'A vendor needs a name' in page
+    assert 'keep@me.test' in page   # typed value preserved
+    assert 'Denmark' in page
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateVendor
+        assert RateVendor.query.count() == before   # nothing saved
+
+
+def test_blank_currency_defaults_to_usd():
+    c = _client()
+    with flask_app.app_context():
+        v1 = _mk_vendor('No Cur Carrier', 'nc@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c.post(f'/rfq-line/{lid}/vendors', data={'vendor_ids': [str(v1)]},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        pid = RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=lid, vendor_id=v1).first().id
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/rate',
+           data={'rate_amount': '1500', 'rate_currency': ''},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        p = RateSourcingLineVendor.query.filter_by(id=pid).first()
+        assert p.rate_currency == 'USD'
+
+
+def test_award_over_lowest_records_reason_on_pick():
+    c = _client()
+    with flask_app.app_context():
+        v1 = _mk_vendor('Cheap Carrier', 'c@x.test', 'shipping_line')
+        v2 = _mk_vendor('Pricey Carrier', 'p@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c.post(f'/rfq-line/{lid}/vendors',
+           data={'vendor_ids': [str(v1), str(v2)]}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        picks = {r.vendor_id: r.id for r in RateSourcingLineVendor.query
+                 .filter_by(rate_sourcing_line_id=lid).all()}
+    c.post(f'/rfq-line/{lid}/vendor/{picks[v1]}/rate',
+           data={'rate_amount': '900', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    c.post(f'/rfq-line/{lid}/vendor/{picks[v2]}/rate',
+           data={'rate_amount': '1200', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    # award the pricier one with a reason
+    c.post(f'/rfq-line/{lid}/vendor/{picks[v2]}/award',
+           data={'award_reason': 'better transit time'}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        p = RateSourcingLineVendor.query.filter_by(id=picks[v2]).first()
+        assert p.status == 'awarded'
+        assert p.award_reason == 'better transit time'
+        assert p.awarded_at is not None
+    page = c.get(f'/rfq-line/{lid}/compare').get_data(as_text=True)
+    assert 'better transit time' in page
 
 
 def _inbound(from_addr, subject, when=None):
