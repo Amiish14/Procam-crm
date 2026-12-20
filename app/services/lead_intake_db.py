@@ -558,6 +558,39 @@ def _ai_second_opinion(msg, decided):
     return ai.apply(decided, ai.opinion(msg, decided))
 
 
+def rate_sourcing_reply(subject=None, from_addr=None):
+    """lead_id (0 = matched, no lead to attach) when this inbound is a reply
+    to one of our rate-sourcing requests — the subject carries the line's RFQ
+    reference and the sender is a vendor we asked on that line. None otherwise.
+    Guarded: a pending migration must never make the classifier go quiet."""
+    addr = (from_addr or '').strip().lower()
+    subj = subject or ''
+    if not addr or not subj:
+        return None
+    try:
+        from app import db
+        from app.models.rate_vendor import RateVendor, RateSourcingLineVendor
+        from app.models.rfq import RateSourcingLine, RFQ
+        from app.services import rate_reply
+        vids = [v.id for v in db.session.query(RateVendor.id)
+                .filter(db.func.lower(RateVendor.email) == addr).all()]
+        if not vids:
+            return None
+        picks = (db.session.query(RateSourcingLineVendor.rate_sourcing_line_id)
+                 .filter(RateSourcingLineVendor.vendor_id.in_(vids)).all())
+        for (line_id,) in picks:
+            line = RateSourcingLine.query.get(line_id)
+            if line is None:
+                continue
+            ref = rate_reply.ref_for_line(line)
+            if ref and ref.lower() in subj.lower():
+                rfq = RFQ.query.get(line.rfq_id)
+                return (getattr(rfq, 'lead_id', None) or 0)
+        return None
+    except Exception:
+        return None
+
+
 def build_context():
     """The Context the tree runs against in production."""
     from app.services import lead_intake_ai as ai
@@ -569,6 +602,7 @@ def build_context():
         duplicate_details=duplicate_breakdown,
         is_vendor_domain=is_vendor_domain,
         has_logistics_content=has_logistics_content,
+        rate_sourcing_reply=rate_sourcing_reply,
         ai_opinion=_ai_second_opinion if ai.is_enabled() else None,
     )
 

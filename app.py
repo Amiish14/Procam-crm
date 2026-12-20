@@ -6451,6 +6451,7 @@ def init_db():
             ('copilot_log',   'answer',              'VARCHAR(500)'),
             # Email admin: which recipient policy chose the addresses,
             # and what the mail server actually said when it refused.
+            ('email_outbox',  'reply_to',            'VARCHAR(320)'),
             ('email_outbox',  'policy_version',      'INTEGER'),
             ('email_outbox',  'smtp_code',           'INTEGER'),
             # Mail visibility: re-render a delayed message from the

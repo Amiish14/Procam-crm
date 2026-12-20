@@ -8,6 +8,7 @@ Pages (standalone, like the rest of the CRM): a searchable list, an add/edit
 form, and archive/restore. A vendor is never hard-deleted — an RFQ that named
 it must still resolve — it is archived with a reason and can be restored.
 """
+import os
 from datetime import datetime
 from functools import wraps
 
@@ -19,6 +20,14 @@ bp = Blueprint('vendors', __name__)
 
 def _me():
     return session.get('emp_code')
+
+
+def _rate_reply_to():
+    """Vendor rate mail sends from the CRM mailbox but points replies at
+    the leads mailbox, so a vendor's quoted rate lands in the ingest
+    pipeline and onto the RFQ line, not back in the sending mailbox."""
+    return (os.environ.get('CRM_RATE_REPLY_TO') or '').strip() \
+        or 'leads@procamgroup.in'
 
 
 def _signed_in(f):
@@ -402,7 +411,7 @@ def line_mails_followup(line_id):
             dedupe_key=f'rfq-rate-followup:{line_id}:{p.vendor_id}:{n}',
             event_key='rfq.rate_followup',
             entity_type='RateSourcingLine', entity_id=line_id,
-            purpose='vendor_rfq')
+            purpose='vendor_rfq', reply_to=_rate_reply_to())
         if row is None:
             blocked += 1
         else:
@@ -451,7 +460,7 @@ def line_mails_send(line_id):
             dedupe_key=f'rfq-rate-req:{line_id}:{p.vendor_id}',
             event_key='rfq.rate_request',
             entity_type='RateSourcingLine', entity_id=line_id,
-            purpose='vendor_rfq')
+            purpose='vendor_rfq', reply_to=_rate_reply_to())
         if row is None:
             blocked += 1   # mail policy did not allow this recipient
         else:

@@ -329,6 +329,65 @@ def test_mixed_currencies_mark_lowest_per_currency_and_warn():
         assert min(by_cur['USD']) == Decimal('900')
 
 
+def test_vendor_mail_sets_reply_to_leads_mailbox(monkeypatch):
+    import app.vendors.routes as vr
+    monkeypatch.setenv('CRM_VENDOR_MAIL_EXTERNAL', 'true')
+    monkeypatch.delenv('CRM_RATE_REPLY_TO', raising=False)
+    captured = {}
+    with flask_app.app_context():
+        from app.services import outbox
+        orig = outbox.enqueue
+
+        def spy(*a, **kw):
+            captured.update(kw)
+            return orig(*a, **kw)
+        monkeypatch.setattr(outbox, 'enqueue', spy)
+        v1 = _mk_vendor('ReplyTo Carrier', 'rt@maersk.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c = _client()
+    c.post(f'/rfq-line/{lid}/vendors', data={'vendor_ids': [str(v1)]},
+           follow_redirects=True)
+    # re-spy inside the request (new app context)
+    with flask_app.app_context():
+        from app.services import outbox
+        monkeypatch.setattr(outbox, 'enqueue', spy)
+    c.post(f'/rfq-line/{lid}/mails/send', data={}, follow_redirects=True)
+    assert captured.get('reply_to') == 'leads@procamgroup.in'
+    assert captured.get('purpose') == 'vendor_rfq'
+
+
+def test_rate_sourcing_reply_is_not_a_customer_lead():
+    import uuid
+    from app.services import lead_intake, lead_intake_db
+    from app import db
+    from app.models.rfq import RFQ, RateSourcingLine
+    with flask_app.app_context():
+        rfqno = 'RFQ-2026-' + uuid.uuid4().hex[:5]
+        rfq = RFQ(rfq_number=rfqno, subject='enq')
+        db.session.add(rfq)
+        db.session.commit()
+        line = RateSourcingLine(rfq_id=rfq.id, service='Ocean')
+        db.session.add(line)
+        db.session.commit()
+        v1 = _mk_vendor('Intake Carrier', 'ic@newcarrier.test', 'shipping_line')
+        from app.models.rate_vendor import RateSourcingLineVendor
+        db.session.add(RateSourcingLineVendor(
+            rate_sourcing_line_id=line.id, vendor_id=v1, status='sent'))
+        db.session.commit()
+        ctx = lead_intake_db.build_context()
+        # a reply from the vendor quoting our ref — must be RATE_SOURCING
+        msg = {'subject': f'RE: Rate request ({rfqno}) our quote',
+               'from': {'emailAddress': {'address': 'ic@newcarrier.test'}},
+               'toRecipients': [], 'ccRecipients': []}
+        d = lead_intake.classify(msg, ctx)
+        assert d.klass == lead_intake.Klass.RATE_SOURCING
+        # a stranger quoting the same ref is NOT auto-classified as a vendor reply
+        msg2 = dict(msg)
+        msg2['from'] = {'emailAddress': {'address': 'stranger@else.test'}}
+        d2 = lead_intake.classify(msg2, ctx)
+        assert d2.klass != lead_intake.Klass.RATE_SOURCING or d2.step != 3
+
+
 def test_vendor_rfq_external_scope(monkeypatch):
     from app.services import mail_policy
     ext = 'carrier@maersk.test'

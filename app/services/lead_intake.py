@@ -175,7 +175,7 @@ class Context:
                  find_by_subject=None, duplicate_score=None,
                  is_vendor_domain=None, has_logistics_content=None,
                  quote_reference=None, ai_opinion=None,
-                 duplicate_details=None):
+                 duplicate_details=None, rate_sourcing_reply=None):
         self.internal_domains = {d.lower().lstrip('@')
                                  for d in (internal_domains or ())}
         self.find_by_thread = find_by_thread or (lambda **kw: None)
@@ -187,6 +187,12 @@ class Context:
         self.duplicate_details = duplicate_details or (
             lambda **kw: duplicate_details_from_score(
                 self.duplicate_score(**kw)))
+        # A reply to one of our own rate-sourcing requests, recognised by
+        # the RFQ reference in the subject and the vendor's own address.
+        # Returns the RFQ's lead_id (0 = matched but no lead to attach),
+        # or None for no match. Default miss keeps the tree pure.
+        self.rate_sourcing_reply = rate_sourcing_reply or (
+            lambda **kw: None)
         self.is_vendor_domain = is_vendor_domain or (lambda d: False)
         self.has_logistics_content = has_logistics_content or (lambda m: True)
         self.quote_reference = quote_reference or (lambda text: None)
@@ -687,6 +693,18 @@ def classify(msg, ctx=None):
                  else Klass.EXISTING)
         return Decision(klass, step=3, lead_id=hit,
                         reason='thread matches an existing lead')
+
+    # ── 3b. a vendor's reply to our own rate-sourcing request ──
+    # Recognised by the RFQ reference we put in the request subject plus
+    # the vendor's own address. A carrier replying with a rate must never
+    # become a customer lead, whether or not its domain is registered in
+    # the Vendor Master. The desk reads the reply and keys the rate.
+    rs_lead = ctx.rate_sourcing_reply(subject=subject, from_addr=from_addr)
+    if rs_lead is not None:
+        return Decision(Klass.RATE_SOURCING, step=3,
+                        lead_id=(rs_lead or None),
+                        reason='reply to a rate-sourcing request '
+                               '(RFQ ref + vendor address)')
 
     # ── 4. our own people ──
     if sender_is_internal:

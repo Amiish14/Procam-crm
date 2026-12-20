@@ -107,6 +107,11 @@ class EmailOutbox(db.Model):
 
     to_addr = db.Column(db.String(1000), nullable=False)
     cc_addr = db.Column(db.String(1000))
+    #: Where replies should go, when it is not the sending mailbox.
+    #: Rate-sourcing vendor mail sends from the CRM mailbox but points
+    #: replies at the leads mailbox, so the quoted rates land in the
+    #: ingest pipeline and onto the RFQ line.
+    reply_to = db.Column(db.String(320))
 
     #: Which version of the event's policy decided the recipients.
     #: Stamped at queue time so "why did this go to her?" is answered

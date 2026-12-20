@@ -89,7 +89,8 @@ def make_key(*parts):
 def enqueue(*, to, subject, html, dedupe_key, event_key='', user_code=None,
             cc=None, text=None, attachments=None, entity_type=None,
             entity_id=None, not_before=None, batch_key=None, commit=True,
-            urgent=None, policy_version=None, render=None, purpose=None):
+            urgent=None, policy_version=None, render=None, purpose=None,
+            reply_to=None):
     """Queue one email. Returns the row, or None if it was not queued.
 
     Not queued means one of: no internal recipient, the person has
@@ -126,6 +127,7 @@ def enqueue(*, to, subject, html, dedupe_key, event_key='', user_code=None,
             to_addr=', '.join(allowed)[:1000],
             cc_addr=(', '.join(mail_policy.check(list(cc or []))[0])[:1000]
                      or None),
+            reply_to=(reply_to or None),
             subject=(subject or '(no subject)')[:400],
             html=html or '',
             text_body=text,
@@ -546,9 +548,12 @@ def send_group(rows, now=None, send=None):
         attachments.extend(resolve_attachments(spec))
 
     try:
+        _extra = {}
+        if getattr(lead, 'reply_to', None):
+            _extra['reply_to'] = lead.reply_to
         result = send(lead.to_addr.split(', '), subject, html,
                       cc=(lead.cc_addr.split(', ') if lead.cc_addr else None),
-                      attachments=attachments or None)
+                      attachments=attachments or None, **_extra)
     except Exception as exc:                                  # noqa: BLE001
         log.exception('outbox send raised for %r', subject[:60])
         _mark_failed(rows, now, str(exc))
