@@ -329,6 +329,48 @@ def test_mixed_currencies_mark_lowest_per_currency_and_warn():
         assert min(by_cur['USD']) == Decimal('900')
 
 
+def test_editing_awarded_rate_keeps_award_and_resyncs_line():
+    c = _client()
+    with flask_app.app_context():
+        v1 = _mk_vendor('Award Edit Carrier', 'ae@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c.post(f'/rfq-line/{lid}/vendors', data={'vendor_ids': [str(v1)]},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        pid = RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=lid, vendor_id=v1).first().id
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/rate',
+           data={'rate_amount': '1000', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/award', data={'award_reason': ''},
+           follow_redirects=True)
+    # edit the awarded vendor's rate -> stays awarded, line re-syncs
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/rate',
+           data={'rate_amount': '1250', 'rate_currency': 'USD'},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rfq import RateSourcingLine
+        from app.models.rate_vendor import RateSourcingLineVendor
+        from decimal import Decimal
+        p = RateSourcingLineVendor.query.filter_by(id=pid).first()
+        line = RateSourcingLine.query.get(lid)
+        assert p.status == 'awarded'
+        assert line.rate_amount == Decimal('1250')
+    # clear the awarded vendor's rate -> award withdrawn, line cleared
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/rate',
+           data={'rate_amount': '', 'rate_currency': ''},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rfq import RateSourcingLine
+        from app.models.rate_vendor import RateSourcingLineVendor
+        p = RateSourcingLineVendor.query.filter_by(id=pid).first()
+        line = RateSourcingLine.query.get(lid)
+        assert p.status != 'awarded'
+        assert line.rate_amount is None
+        assert not line.vendor_source
+
+
 def test_blank_name_rerenders_form_keeping_input():
     c = _client()
     before = None

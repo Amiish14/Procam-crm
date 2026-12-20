@@ -504,11 +504,40 @@ def line_vendor_rate(line_id, pick_id):
     else:
         p.rate_validity_until = None
     p.rate_remarks = (request.form.get('rate_remarks') or '').strip() or None
-    if p.rate_amount is not None:
+    was_awarded = (p.status == 'awarded')
+    note = None
+    if was_awarded:
+        # Editing the rate of the awarded vendor must not silently drop the
+        # award and leave the line pointing at a stale rate.
+        from app.models.rfq import RateSourcingLine
+        line = RateSourcingLine.query.get(line_id)
+        if p.rate_amount is not None:
+            # keep the award, re-sync the line's cost basis to the new rate
+            if line is not None:
+                line.rate_amount = p.rate_amount
+                line.rate_currency = p.rate_currency or line.rate_currency
+                line.rate_validity_until = (p.rate_validity_until
+                                            or line.rate_validity_until)
+                line.rate_received_at = _dt.utcnow()
+            p.responded_at = p.responded_at or _dt.utcnow()
+            note = ('Rate updated — this vendor is still awarded and the '
+                    'line now carries the new rate.')
+        else:
+            # rate cleared: withdraw the award and clear the line's basis
+            p.status = 'selected'
+            p.award_reason = None
+            p.awarded_at = None
+            if line is not None:
+                line.rate_amount = None
+                line.vendor_source = None
+                line.status = 'Sourcing'
+            note = ('Rate cleared — the award on this vendor was withdrawn '
+                    'and the line no longer carries a rate.')
+    elif p.rate_amount is not None:
         p.status = 'responded'
         p.responded_at = p.responded_at or _dt.utcnow()
     db.session.commit()
-    flash(f'Rate saved for {p.vendor.name if p.vendor else "vendor"}.',
+    flash(note or f'Rate saved for {p.vendor.name if p.vendor else "vendor"}.',
           'success')
     return redirect(url_for('vendors.line_compare', line_id=line_id))
 
