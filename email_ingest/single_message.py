@@ -1183,6 +1183,18 @@ def process_single_message(graph, mailbox: str, msg: dict, *,
                 db.session.rollback()
             decision = None          # fall through and make the lead
 
+        # A vendor's reply to one of our rate-sourcing requests: link it to
+        # the pick here, at ingest, so the rate lands on the RFQ line the
+        # moment it arrives — no manual scan, and it works even though this
+        # message is about to be skipped as a non-lead.
+        if decision is not None and decision.klass == _li.Klass.RATE_SOURCING:
+            try:
+                from app.services import rate_reply as _rr
+                _rr.capture_from_message(msg)
+            except Exception:
+                log.exception('rate-sourcing reply capture failed for %s',
+                              imid)
+
         if decision is not None and not decision.creates_lead:
             try:
                 _lidb.record(decision, msg)

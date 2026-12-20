@@ -6363,6 +6363,7 @@ def init_db():
             ('rate_sourcing_line_vendors', 'award_reason', 'VARCHAR(400)'),
             ('rate_sourcing_line_vendors', 'awarded_at', 'TIMESTAMP'),
             ('rate_sourcing_line_vendors', 'reply_raw_id', 'INTEGER'),
+            ('rate_sourcing_line_vendors', 'reply_body', 'TEXT'),
             ('rate_sourcing_line_vendors', 'suggested_json', 'TEXT'),
             ('rate_sourcing_line_vendors', 'suggested_at', 'TIMESTAMP'),
             # CRM-SEARCH-SCAN-01 Part 2 — what a business card carries

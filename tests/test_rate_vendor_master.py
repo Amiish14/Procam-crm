@@ -432,6 +432,41 @@ def test_rate_sourcing_reply_is_not_a_customer_lead():
         assert d2.klass != lead_intake.Klass.RATE_SOURCING or d2.step != 3
 
 
+def test_capture_links_vendor_reply_at_ingest():
+    from app.services import rate_reply
+    from app import db
+    from app.models.rfq import RFQ, RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    import uuid
+    with flask_app.app_context():
+        rfqno = 'RFQ-2026-' + uuid.uuid4().hex[:5]
+        rfq = RFQ(rfq_number=rfqno, subject='enq')
+        db.session.add(rfq)
+        db.session.commit()
+        line = RateSourcingLine(rfq_id=rfq.id, service='Ocean', line_no=1)
+        db.session.add(line)
+        db.session.commit()
+        v1 = _mk_vendor('Ingest Carrier', 'ingest@carrier.test', 'shipping_line')
+        db.session.add(RateSourcingLineVendor(
+            rate_sourcing_line_id=line.id, vendor_id=v1, status='sent'))
+        db.session.commit()
+        ref = rate_reply.ref_for_line(line)
+        msg = {'subject': f'RE: Rate request ({ref}) — our quote',
+               'from': {'emailAddress': {'address': 'ingest@carrier.test'}},
+               'body': {'contentType': 'text', 'content': 'USD 1450 all-in'}}
+        n = rate_reply.capture_from_message(msg)
+        assert n == 1
+        p = RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=line.id, vendor_id=v1).first()
+        assert p.status == 'responded'
+        assert p.reply_received_at is not None
+        assert '1450' in (p.reply_body or '')
+        # a stranger quoting the same ref is not captured
+        msg2 = dict(msg)
+        msg2['from'] = {'emailAddress': {'address': 'stranger@else.test'}}
+        assert rate_reply.capture_from_message(msg2) == 0
+
+
 def test_rate_reader_suggests_then_desk_confirms(monkeypatch):
     import json as _json
     from app.services import rate_extract

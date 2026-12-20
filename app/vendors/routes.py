@@ -678,12 +678,15 @@ def line_vendor_suggest_rate(line_id, pick_id):
         flash('The rate reader is not switched on. Key the rate from the '
               'reply by hand.', 'error')
         return redirect(url_for('vendors.line_compare', line_id=line_id))
-    if not p.reply_raw_id:
+    if not (p.reply_body or p.reply_raw_id):
         flash('No reply on file for this vendor yet — scan for replies first.',
               'error')
         return redirect(url_for('vendors.line_compare', line_id=line_id))
-    raw = db.session.get(LeadRawEmail, p.reply_raw_id)
-    body = rate_extract.body_text(raw) if raw is not None else ''
+    # Prefer the body captured at ingest; fall back to the stored raw email.
+    body = p.reply_body or ''
+    if not body and p.reply_raw_id:
+        raw = db.session.get(LeadRawEmail, p.reply_raw_id)
+        body = rate_extract.body_text(raw) if raw is not None else ''
     result = rate_extract.extract(body)
     if not result:
         flash('Could not read a rate from the reply — please key it by hand.',

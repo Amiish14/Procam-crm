@@ -155,6 +155,10 @@ class RateSourcingLineVendor(db.Model):
     #: The raw inbound email this vendor's reply was matched to, so the
     #: desk (and the rate reader) can go back to the exact message.
     reply_raw_id = db.Column(db.Integer)
+    #: The reply's body text, captured at ingest so the rate reader has
+    #: something to read even when the reply never became a lead (a vendor
+    #: reply with no customer lead attached is not stored as a LeadRawEmail).
+    reply_body = db.Column(db.Text)
     #: A read of the vendor's free-form reply into structured fields
     #: (rate, currency, all-in, surcharges, validity, transit, remarks)
     #: — a SUGGESTION the desk confirms, never auto-applied. JSON text.

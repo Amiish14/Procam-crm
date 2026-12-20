@@ -95,6 +95,51 @@ def scan_line(line_id, *, lookback_days=30):
     return matched
 
 
+def capture_from_message(msg):
+    """Link a just-ingested vendor reply to its rate-sourcing pick, there and
+    then — so a rate reply is attached the moment it arrives, with no manual
+    scan and even when it never became a lead. Matches on the RFQ reference in
+    the subject AND the sender being a vendor we asked. Returns how many picks
+    it updated. Never raises for the caller to worry about."""
+    from app import db
+    from app.models.rate_vendor import RateVendor, RateSourcingLineVendor
+    from app.models.rfq import RateSourcingLine
+    from app.services import lead_intake as li
+    subject = (msg.get('subject') or '')
+    sender = _norm(li.sender(msg) or '')
+    if not sender or not subject:
+        return 0
+    vids = [v.id for v in db.session.query(RateVendor.id)
+            .filter(db.func.lower(RateVendor.email) == sender).all()]
+    if not vids:
+        return 0
+    picks = (RateSourcingLineVendor.query
+             .filter(RateSourcingLineVendor.vendor_id.in_(vids),
+                     RateSourcingLineVendor.status != 'removed').all())
+    if not picks:
+        return 0
+    body = (li.body_text(msg) or '')
+    n = 0
+    for p in picks:
+        line = RateSourcingLine.query.get(p.rate_sourcing_line_id)
+        if line is None:
+            continue
+        if not _subject_has_ref(subject, ref_for_line(line)):
+            continue
+        p.reply_received_at = datetime.utcnow()
+        p.reply_subject = subject[:500]
+        p.reply_from = sender[:320]
+        p.reply_body = body[:8000] or None
+        p.suggested_json = None
+        p.suggested_at = None
+        if p.status in ('selected', 'sent'):
+            p.status = 'responded'
+        n += 1
+    if n:
+        db.session.commit()
+    return n
+
+
 def diagnose(line_id, *, lookback_days=30):
     """What the scan can actually see, so '0 matched' is explainable:
     how many inbound mails are in the store, the newest one's time, how many
