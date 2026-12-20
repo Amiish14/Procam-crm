@@ -143,6 +143,19 @@ def test_service_maps_to_categories():
     assert categories_for_service('Something Else') == []  # no filter
 
 
+def _set_fx(code, rate):
+    """Upsert an Exchange Rates master value (call inside an app context)."""
+    from app import db
+    from app.models.master_data import MasterItem
+    item = MasterItem.query.filter_by(list_key='fx_rate', code=code).first()
+    if item is None:
+        item = MasterItem(list_key='fx_rate', code=code, label=code)
+        db.session.add(item)
+    item.is_active = True
+    item.meta = {'inr_per_unit': rate}
+    db.session.commit()
+
+
 def _mk_vendor(name, email, cat):
     from app import db
     from app.models.rate_vendor import RateVendor
@@ -441,12 +454,7 @@ def test_landed_all_in_converts_to_inr():
     import json as _json
     with flask_app.app_context():
         for code, rate in (('USD', 83), ('EUR', 90)):
-            if not MasterItem.query.filter_by(list_key='fx_rate',
-                                              code=code).first():
-                db.session.add(MasterItem(
-                    list_key='fx_rate', code=code, label=code,
-                    meta={'inr_per_unit': rate}, is_active=True))
-        db.session.commit()
+            _set_fx(code, rate)
         v1 = _mk_vendor('Landed Carrier', 'lc@x.test', 'shipping_line')
         lid = _mk_line('Ocean')
         pick = RateSourcingLineVendor(
@@ -466,6 +474,41 @@ def test_landed_all_in_converts_to_inr():
         assert d['surcharges_inr'] == Decimal('20300')
         assert d['all_in_inr'] == Decimal('427000')
         assert d['fx_missing'] == []
+
+
+def test_award_hands_full_landed_cost_to_the_line():
+    from decimal import Decimal
+    from app import db
+    from app.models.master_data import MasterItem
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    import json as _json
+    with flask_app.app_context():
+        for code, rate in (('USD', 84), ('EUR', 91)):
+            _set_fx(code, rate)
+        v1 = _mk_vendor('Award Landed', 'al@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+        line = RateSourcingLine.query.get(lid)
+        line.units = 2
+        pick = RateSourcingLineVendor(
+            rate_sourcing_line_id=lid, vendor_id=v1, status='responded',
+            rate_amount=Decimal('2450'), rate_currency='USD',
+            surcharges_json=_json.dumps([
+                {'name': 'Doc', 'amount': 5000, 'currency': 'INR',
+                 'basis': 'per_shipment'}]))
+        db.session.add(pick)
+        db.session.commit()
+        pid = pick.id
+    c = _client()
+    c.post(f'/rfq-line/{lid}/vendor/{pid}/award', data={'award_reason': ''},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rfq import RateSourcingLine
+        from decimal import Decimal
+        line = RateSourcingLine.query.get(lid)
+        # base 2450*84*2 = 411600 ; Doc per-shipment 5000 ; all-in 416600
+        assert line.buy_all_in_inr == Decimal('416600')
+        assert line.status == 'Completed'
 
 
 def test_landed_flags_missing_fx():

@@ -6366,6 +6366,8 @@ def init_db():
             ('rate_sourcing_line_vendors', 'reply_body', 'TEXT'),
             ('rate_sourcing_line_vendors', 'surcharges_json', 'TEXT'),
             ('rate_sourcing_lines', 'units', 'INTEGER'),
+            ('rate_sourcing_lines', 'buy_all_in_inr', 'NUMERIC(16,2)'),
+            ('rate_sourcing_lines', 'buy_surcharges_json', 'TEXT'),
             ('rate_sourcing_line_vendors', 'suggested_json', 'TEXT'),
             ('rate_sourcing_line_vendors', 'suggested_at', 'TIMESTAMP'),
             # CRM-SEARCH-SCAN-01 Part 2 — what a business card carries

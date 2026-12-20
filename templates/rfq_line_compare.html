@@ -124,6 +124,10 @@
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button type="submit" class="btn tiny">Use these numbers</button>
                 </form>
+                <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/suggest-rate" style="display:inline;margin-top:.3rem;margin-left:.3rem;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn tiny" style="background:#fff;border:1px solid #C7D2FE;">Re-read the reply</button>
+                </form>
                 <span style="color:#9CA3AF;">applies the rate + surcharges; review the all-in and award</span>
               </div>
               {% else %}

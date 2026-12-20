@@ -218,6 +218,13 @@ class RateSourcingLine(db.Model):
     rate_currency       = db.Column(db.String(6))
     rate_validity_until = db.Column(db.Date)
 
+    #: The awarded vendor's TRUE buy cost for the whole line, in INR: per-unit
+    #: rate x units + surcharges, converted. This — not the per-unit rate — is
+    #: what the client quote must be costed from. The structured surcharges are
+    #: carried too, so the quote can show the build-up.
+    buy_all_in_inr      = db.Column(db.Numeric(16, 2))
+    buy_surcharges_json = db.Column(db.Text)
+
     remarks             = db.Column(db.Text)
     attachment_path     = db.Column(db.Text)
 
@@ -254,6 +261,8 @@ class RateSourcingLine(db.Model):
             'rate_amount':         float(self.rate_amount) if self.rate_amount is not None else None,
             'rate_currency':       self.rate_currency or '',
             'rate_validity_until': str(self.rate_validity_until) if self.rate_validity_until else '',
+            'units':               self.units or 1,
+            'buy_all_in_inr':      float(self.buy_all_in_inr) if self.buy_all_in_inr is not None else None,
             'remarks':             self.remarks or '',
             'cha_mode':            self.cha_mode or '',
             'charge_group':        self.charge_group or '',

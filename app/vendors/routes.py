@@ -616,6 +616,13 @@ def line_vendor_award(line_id, pick_id):
         line.vendor_source = (p.vendor.name or '')[:240]
     if p.rate_remarks:
         line.remarks = p.rate_remarks
+    # Hand the quote the TRUE line buy cost — per-unit rate x units +
+    # surcharges, converted to INR — not just the per-unit rate, and carry
+    # the surcharge build-up so the quote can show it.
+    from app.services import rate_costing
+    _ld = rate_costing.landed_inr(p, line.units or 1)
+    line.buy_all_in_inr = _ld.get('all_in_inr')
+    line.buy_surcharges_json = p.surcharges_json
     # A reason when the award is not the lowest quoted rate — an audit trail
     # for why the cheapest was passed over.
     reason = (request.form.get('award_reason') or '').strip()
