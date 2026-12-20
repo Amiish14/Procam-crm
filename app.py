@@ -6355,6 +6355,9 @@ def init_db():
             ('rate_sourcing_line_vendors', 'rate_validity_until', 'DATE'),
             ('rate_sourcing_line_vendors', 'rate_remarks', 'TEXT'),
             ('rate_sourcing_line_vendors', 'responded_at', 'TIMESTAMP'),
+            ('rate_sourcing_line_vendors', 'reply_received_at', 'TIMESTAMP'),
+            ('rate_sourcing_line_vendors', 'reply_subject', 'VARCHAR(500)'),
+            ('rate_sourcing_line_vendors', 'reply_from', 'VARCHAR(320)'),
             # CRM-SEARCH-SCAN-01 Part 2 — what a business card carries
             # and the contact row had nowhere to put: the department,
             # the street and postal code, and the photograph of the

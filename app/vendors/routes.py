@@ -405,6 +405,20 @@ def line_vendor_rate(line_id, pick_id):
     return redirect(url_for('vendors.line_compare', line_id=line_id))
 
 
+@bp.route('/rfq-line/<int:line_id>/replies/scan', methods=['POST'])
+@_signed_in
+def line_replies_scan(line_id):
+    """Match recent inbound mail to this line's vendors and flag replies."""
+    from app.services import rate_reply
+    n = rate_reply.scan_line(line_id)
+    if n:
+        flash(f'{n} new vendor repl{"y" if n == 1 else "ies"} matched — '
+              f'read each and key the rate.', 'success')
+    else:
+        flash('No new vendor replies matched for this line.', 'success')
+    return redirect(url_for('vendors.line_compare', line_id=line_id))
+
+
 @bp.route('/rfq-line/<int:line_id>/compare')
 @_signed_in
 def line_compare(line_id):

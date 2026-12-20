@@ -136,6 +136,13 @@ class RateSourcingLineVendor(db.Model):
     rate_remarks = db.Column(db.Text)
     responded_at = db.Column(db.DateTime)
 
+    #: When a matching inbound email from this vendor was detected (by the
+    #: RFQ reference + the sender address), so the desk reads it and keys the
+    #: rate. The CRM does not guess a rate out of free text.
+    reply_received_at = db.Column(db.DateTime)
+    reply_subject = db.Column(db.String(500))
+    reply_from = db.Column(db.String(320))
+
     created_by = db.Column(db.String(20))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

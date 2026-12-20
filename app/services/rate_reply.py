@@ -1,0 +1,90 @@
+"""Match inbound emails to a rate-sourcing vendor pick (CRM-RSA-01).
+
+When a vendor replies to a rate request, the reply keeps the RFQ reference in
+its subject and comes from the vendor's own address. This matches such a reply
+to the right (line, vendor) pick and flags it so the desk reads it and keys the
+rate. It deliberately does NOT parse a rate out of free text — a wrong number
+quoted to a customer is worse than one typed by a person.
+
+It reads the inbound emails the CRM already captures (LeadRawEmail); it does
+not touch the lead-classifier pipeline.
+"""
+import re
+from datetime import datetime, timedelta
+
+
+def ref_for_line(line):
+    """The reference that goes in the rate-request subject for a line — the
+    RFQ number (or its vendor CRN), which a reply will quote back."""
+    rfq = None
+    try:
+        from app.models.rfq import RFQ
+        rfq = RFQ.query.get(line.rfq_id)
+    except Exception:                                      # noqa: BLE001
+        rfq = None
+    if rfq is not None:
+        return (getattr(rfq, 'vendor_crn', None)
+                or getattr(rfq, 'rfq_number', None)
+                or f'RFQ-{line.rfq_id}')
+    return f'RFQ-{line.rfq_id}'
+
+
+def _norm(addr):
+    return (addr or '').strip().lower()
+
+
+def _subject_has_ref(subject, ref):
+    if not subject or not ref:
+        return False
+    # match the ref ignoring surrounding punctuation/whitespace
+    return re.search(re.escape(ref), subject, re.IGNORECASE) is not None
+
+
+def scan_line(line_id, *, lookback_days=30):
+    """Match recent inbound emails to this line's vendor picks. For each pick
+    whose vendor address sent an email quoting the line's reference, record the
+    reply (newest wins) and mark the pick 'responded'. Returns the count newly
+    matched. Read-only except for the pick rows it flags."""
+    from app import db
+    from app.models.rfq import RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    from app.models.mailops import LeadRawEmail
+
+    line = RateSourcingLine.query.get(line_id)
+    if line is None:
+        return 0
+    ref = ref_for_line(line)
+    picks = (RateSourcingLineVendor.query
+             .filter_by(rate_sourcing_line_id=line_id).all())
+    by_addr = {}
+    for p in picks:
+        if p.vendor and (p.vendor.email or '').strip():
+            by_addr.setdefault(_norm(p.vendor.email), p)
+    if not by_addr:
+        return 0
+
+    since = datetime.utcnow() - timedelta(days=lookback_days)
+    candidates = (LeadRawEmail.query
+                  .filter(LeadRawEmail.received_at >= since)
+                  .order_by(LeadRawEmail.received_at.desc()).all())
+    matched = 0
+    for mail in candidates:
+        p = by_addr.get(_norm(mail.from_addr))
+        if p is None:
+            continue
+        if not _subject_has_ref(mail.subject, ref):
+            continue
+        # newest reply wins; skip if we already recorded one at least as new
+        if (p.reply_received_at and mail.received_at
+                and p.reply_received_at >= mail.received_at):
+            continue
+        is_new = p.reply_received_at is None
+        p.reply_received_at = mail.received_at or datetime.utcnow()
+        p.reply_subject = (mail.subject or '')[:500]
+        p.reply_from = (mail.from_addr or '')[:320]
+        if p.status in ('selected', 'sent'):
+            p.status = 'responded'
+        if is_new:
+            matched += 1
+    db.session.commit()
+    return matched

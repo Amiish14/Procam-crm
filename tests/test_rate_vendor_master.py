@@ -306,3 +306,76 @@ def test_mixed_currencies_mark_no_lowest_and_warn():
     # different currencies -> no LOWEST badge, and a warning is shown
     assert 'LOWEST' not in page
     assert 'different currencies' in page
+
+
+def _inbound(from_addr, subject, when=None):
+    from app import db
+    from app.models.mailops import LeadRawEmail
+    import uuid
+    from datetime import datetime
+    row = LeadRawEmail(lead_id=0, subject=subject, from_addr=from_addr,
+                       received_at=when or datetime.utcnow(),
+                       internet_message_id='m-' + uuid.uuid4().hex)
+    db.session.add(row)
+    db.session.commit()
+    return row
+
+
+def test_vendor_reply_is_matched_by_ref_and_sender():
+    from app import db
+    from app.models.rfq import RFQ, RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    import uuid
+    c = _client()
+    with flask_app.app_context():
+        rfqno = 'RFQ-2026-' + uuid.uuid4().hex[:4]
+        rfq = RFQ(rfq_number=rfqno, subject='enq')
+        db.session.add(rfq)
+        db.session.commit()
+        line = RateSourcingLine(rfq_id=rfq.id, service='Ocean')
+        db.session.add(line)
+        db.session.commit()
+        lid = line.id
+        v1 = _mk_vendor('Reply Carrier', 'quotes@replyco.test', 'shipping_line')
+        # a reply from the vendor quoting the ref, and a decoy from someone else
+        _inbound('quotes@replyco.test', f'RE: Rate request ({rfqno}) — our quote')
+        _inbound('stranger@else.test', f'RE: Rate request ({rfqno})')
+    c.post(f'/rfq-line/{lid}/vendors', data={'vendor_ids': [str(v1)]},
+           follow_redirects=True)
+
+    from app.services import rate_reply
+    with flask_app.app_context():
+        n = rate_reply.scan_line(lid)
+        assert n == 1
+        p = RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=lid, vendor_id=v1).first()
+        assert p.status == 'responded'
+        assert p.reply_from == 'quotes@replyco.test'
+        assert rfqno in (p.reply_subject or '')
+
+
+def test_reply_scan_ignores_unrelated_mail():
+    from app import db
+    from app.models.rfq import RFQ, RateSourcingLine
+    from app.models.rate_vendor import RateSourcingLineVendor
+    import uuid
+    c = _client()
+    with flask_app.app_context():
+        rfq = RFQ(rfq_number='RFQ-2026-' + uuid.uuid4().hex[:4], subject='e')
+        db.session.add(rfq)
+        db.session.commit()
+        line = RateSourcingLine(rfq_id=rfq.id, service='Ocean')
+        db.session.add(line)
+        db.session.commit()
+        lid = line.id
+        v1 = _mk_vendor('Quiet Carrier', 'q@quiet.test', 'shipping_line')
+        # right sender but NO ref in subject -> must not match
+        _inbound('q@quiet.test', 'Season greetings and a catalogue')
+    c.post(f'/rfq-line/{lid}/vendors', data={'vendor_ids': [str(v1)]},
+           follow_redirects=True)
+    from app.services import rate_reply
+    with flask_app.app_context():
+        assert rate_reply.scan_line(lid) == 0
+        p = RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=lid, vendor_id=v1).first()
+        assert p.reply_received_at is None

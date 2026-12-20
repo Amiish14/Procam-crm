@@ -36,9 +36,13 @@
         · {{ n_quoted }} of {{ n_total }} vendor(s) quoted.
       </p>
     </div>
-    <div>
+    <div style="display:flex;gap:.4rem;align-items:center;">
       <a class="btn" href="{{ url_prefix }}/rfq-line/{{ line.id }}/vendors">Pick vendors</a>
       <a class="btn" href="{{ url_prefix }}/rfq-line/{{ line.id }}/mails">Mails</a>
+      <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/replies/scan" style="display:inline;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn">Scan inbox for replies</button>
+      </form>
     </div>
   </div>
 
@@ -59,7 +63,10 @@
       {% for p in picks %}
         <tr class="{{ 'best' if p.id == best_id else '' }}">
           <td><strong>{{ p.vendor.name if p.vendor else '—' }}</strong>
-              {% if p.id == best_id %}<span class="cmp-best">LOWEST</span>{% endif %}</td>
+              {% if p.id == best_id %}<span class="cmp-best">LOWEST</span>{% endif %}
+              {% if p.reply_received_at %}
+              <div style="color:#065F46;font-size:.72rem;margin-top:2px;">✉ replied {{ p.reply_received_at.strftime('%d-%m %H:%M') }}{% if p.reply_subject %} · <span style="color:#6B7280;">{{ p.reply_subject[:60] }}</span>{% endif %}</div>
+              {% endif %}</td>
           <td>{{ p.status }}</td>
           <td>
             <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/rate" style="display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap;">
