@@ -710,9 +710,11 @@ def line_vendor_suggest_rate(line_id, pick_id):
         raw = db.session.get(LeadRawEmail, p.reply_raw_id)
         body = rate_extract.body_text(raw) if raw is not None else ''
     result = rate_extract.extract(body)
-    if not result:
-        flash('Could not read a rate from the reply — please key it by hand.',
-              'error')
+    # A None result (failure/truncation) or a 0%-confidence read is not
+    # trustworthy — don't offer a partial suggestion with a working button.
+    if not result or not result.get('confidence'):
+        flash('Could not read the reply reliably this time — please key the '
+              'rate by hand, or try "Re-read the reply" again.', 'error')
         return redirect(url_for('vendors.line_compare', line_id=line_id))
     p.suggested_json = _json.dumps(result)
     p.suggested_at = _dt.utcnow()

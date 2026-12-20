@@ -24,8 +24,11 @@ import json
 import os
 import re
 
-_TIMEOUT = float(os.environ.get('RATE_EXTRACT_AI_TIMEOUT', '12'))
-_MAX_TOKENS = 500
+_TIMEOUT = float(os.environ.get('RATE_EXTRACT_AI_TIMEOUT', '20'))
+# Enough for a full structured read — base + many surcharges (each with a
+# basis) + validity + transit + remarks — to finish without being cut off.
+# A truncated answer drops the last surcharges and the confidence field.
+_MAX_TOKENS = 1200
 _MAX_BODY = 6000
 
 _PROMPT = """You read one email that a freight/shipping vendor sent in reply \
@@ -200,7 +203,12 @@ def _ask_groq(text):
             **kw)
         _record_spend(getattr(getattr(resp, 'usage', None),
                               'total_tokens', 0))
-        return resp.choices[0].message.content
+        choice = resp.choices[0]
+        # A cut-off answer gives incomplete JSON (missing surcharges and the
+        # confidence field). Treat it as a failed read, not a partial one.
+        if getattr(choice, 'finish_reason', None) == 'length':
+            raise RuntimeError('rate_extract: truncated response')
+        return choice.message.content
 
     try:
         return call(strict=True), model
@@ -219,6 +227,8 @@ def _ask_anthropic(text):
     msg = client.messages.create(
         model=model, max_tokens=_MAX_TOKENS, temperature=0,
         system=_PROMPT, messages=[{'role': 'user', 'content': text}])
+    if getattr(msg, 'stop_reason', None) == 'max_tokens':
+        raise RuntimeError('rate_extract: truncated response')
     out = ''.join(b.text for b in msg.content if hasattr(b, 'text'))
     usage = getattr(msg, 'usage', None)
     _record_spend((getattr(usage, 'input_tokens', 0) or 0)
