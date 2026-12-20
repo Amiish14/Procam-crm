@@ -432,6 +432,76 @@ def test_rate_sourcing_reply_is_not_a_customer_lead():
         assert d2.klass != lead_intake.Klass.RATE_SOURCING or d2.step != 3
 
 
+def test_rate_reader_suggests_then_desk_confirms(monkeypatch):
+    import json as _json
+    from app.services import rate_extract
+    # reader on, and the model returns a structured read (mocked — no real call)
+    monkeypatch.setattr(rate_extract, 'is_enabled', lambda: True)
+    monkeypatch.setattr(rate_extract, 'body_text', lambda raw: 'ocean 1450 usd')
+    monkeypatch.setattr(rate_extract, 'extract', lambda text: {
+        'base_rate': 1450.0, 'currency': 'USD', 'unit': 'per 40ft',
+        'surcharges': [{'name': 'BAF', 'amount': 200.0, 'currency': 'USD'}],
+        'all_in': 1650.0, 'validity': '15 days', 'transit_time': '14 days',
+        'remarks': 'subject to space', 'confidence': 88})
+    with flask_app.app_context():
+        from app.models.rfq import RateSourcingLine
+        from app.models.rate_vendor import RateSourcingLineVendor
+        from app.models.mailops import LeadRawEmail
+        from app import db
+        import uuid
+        v1 = _mk_vendor('Reader Carrier', 'rc@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+        raw = LeadRawEmail(lead_id=0, subject='RE quote', from_addr='rc@x.test',
+                           internet_message_id='rr-' + uuid.uuid4().hex)
+        db.session.add(raw)
+        db.session.commit()
+        pick = RateSourcingLineVendor(rate_sourcing_line_id=lid, vendor_id=v1,
+                                      status='responded', reply_raw_id=raw.id)
+        pick.reply_received_at = __import__('datetime').datetime.utcnow()
+        db.session.add(pick)
+        db.session.commit()
+        pick_id = pick.id
+    c = _client()
+    # ask the reader to suggest
+    c.post(f'/rfq-line/{lid}/vendor/{pick_id}/suggest-rate', data={},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        p = RateSourcingLineVendor.query.filter_by(id=pick_id).first()
+        assert p.suggested_json
+        data = _json.loads(p.suggested_json)
+        assert data['base_rate'] == 1450.0 and data['currency'] == 'USD'
+        assert data['all_in'] == 1650.0
+    # the compare page shows the suggestion + the Use button, and does NOT
+    # auto-apply the rate (nothing keyed until the desk saves)
+    page = c.get(f'/rfq-line/{lid}/compare').get_data(as_text=True)
+    assert 'Suggested from the reply' in page
+    assert 'Use these numbers' in page
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        p = RateSourcingLineVendor.query.filter_by(id=pick_id).first()
+        assert p.rate_amount is None   # suggestion never auto-commits
+
+
+def test_rate_reader_off_is_graceful(monkeypatch):
+    from app.services import rate_extract
+    monkeypatch.setattr(rate_extract, 'is_enabled', lambda: False)
+    with flask_app.app_context():
+        v1 = _mk_vendor('NoReader Carrier', 'nr@x.test', 'shipping_line')
+        lid = _mk_line('Ocean')
+    c = _client()
+    c.post(f'/rfq-line/{lid}/vendors', data={'vendor_ids': [str(v1)]},
+           follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateSourcingLineVendor
+        pid = RateSourcingLineVendor.query.filter_by(
+            rate_sourcing_line_id=lid, vendor_id=v1).first().id
+    r = c.post(f'/rfq-line/{lid}/vendor/{pid}/suggest-rate', data={},
+               follow_redirects=True)
+    assert r.status_code == 200
+    assert 'not switched on' in r.get_data(as_text=True)
+
+
 def test_vendor_rfq_external_scope(monkeypatch):
     from app.services import mail_policy
     ext = 'carrier@maersk.test'

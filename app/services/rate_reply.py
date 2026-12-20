@@ -83,6 +83,10 @@ def scan_line(line_id, *, lookback_days=30):
         p.reply_received_at = mail.received_at or datetime.utcnow()
         p.reply_subject = (mail.subject or '')[:500]
         p.reply_from = (mail.from_addr or '')[:320]
+        p.reply_raw_id = mail.id
+        # a fresh reply supersedes any earlier rate reading
+        p.suggested_json = None
+        p.suggested_at = None
         if p.status in ('selected', 'sent'):
             p.status = 'responded'
         if is_new:

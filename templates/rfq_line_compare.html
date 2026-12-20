@@ -85,6 +85,33 @@
               {% endif %}</td>
           <td>{{ p.status }}</td>
           <td>
+            {% if reader_on and p.reply_received_at %}
+              {% set sg = suggestions.get(p.id) %}
+              {% if sg %}
+              <div style="margin-bottom:.5rem;padding:.4rem .6rem;border:1px solid #C7D2FE;background:#EEF2FF;border-radius:6px;font-size:.74rem;">
+                <div><b>Suggested from the reply:</b>
+                  {% if sg.base_rate is not none %}{{ sg.base_rate }} {{ sg.currency or '' }}{% if sg.unit %} {{ sg.unit }}{% endif %}{% else %}no clear rate found{% endif %}
+                  {% if sg.all_in is not none %} · all-in {{ sg.all_in }} {{ sg.currency or '' }}{% endif %}
+                  {% if sg.validity %} · valid {{ sg.validity }}{% endif %}
+                  {% if sg.transit_time %} · transit {{ sg.transit_time }}{% endif %}
+                  <span style="color:#6B7280;">({{ sg.confidence }}% sure)</span>
+                </div>
+                {% if sg.surcharges %}<div style="color:#6B7280;">+ {% for s in sg.surcharges %}{{ s.name }} {{ s.amount }} {{ s.currency or '' }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+                {% if sg.remarks %}<div style="color:#6B7280;">{{ sg.remarks }}</div>{% endif %}
+                <button type="button" class="btn tiny" style="margin-top:.3rem;"
+                        onclick="useSuggest(this)"
+                        data-rate="{{ sg.all_in if sg.all_in is not none else (sg.base_rate if sg.base_rate is not none else '') }}"
+                        data-cur="{{ sg.currency or '' }}"
+                        data-rem="{{ sg.remarks or '' }}">Use these numbers</button>
+                <span style="color:#9CA3AF;">check against the reply before saving</span>
+              </div>
+              {% else %}
+              <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/suggest-rate" style="display:inline;margin-bottom:.4rem;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn tiny">Read the reply → suggest a rate</button>
+              </form>
+              {% endif %}
+            {% endif %}
             <form method="POST" action="{{ url_prefix }}/rfq-line/{{ line.id }}/vendor/{{ p.id }}/rate" style="display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <label style="display:flex;flex-direction:column;font-size:.64rem;color:#6B7280;">RATE
@@ -109,5 +136,24 @@
     <p style="color:#9CA3AF;font-size:.8rem;margin-top:.8rem;">The lowest quoted rate is highlighted. Enter rates as they come in; vendors not yet quoted stay at the bottom.</p>
   </section>
 </div>
+<script>
+  // Fill the rate row from a suggested reading — the desk still reviews and
+  // presses Save; nothing commits on its own.
+  function useSuggest(btn){
+    var row = btn.closest('tr');
+    if(!row) return;
+    var f = row.querySelector('form[action*="/rate"]');
+    if(!f) return;
+    var set = function(name, val){
+      var el = f.querySelector('[name='+name+']');
+      if(el && val !== '' && val != null) el.value = val;
+    };
+    set('rate_amount', btn.dataset.rate);
+    set('rate_currency', btn.dataset.cur);
+    set('rate_remarks', btn.dataset.rem);
+    var amt = f.querySelector('[name=rate_amount]');
+    if(amt) amt.focus();
+  }
+</script>
 </body>
 </html>

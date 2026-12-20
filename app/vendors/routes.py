@@ -645,6 +645,45 @@ def line_replies_scan(line_id):
     return redirect(url_for('vendors.line_compare', line_id=line_id))
 
 
+@bp.route('/rfq-line/<int:line_id>/vendor/<int:pick_id>/suggest-rate',
+          methods=['POST'])
+@_signed_in
+def line_vendor_suggest_rate(line_id, pick_id):
+    """Read this vendor's matched reply into a suggested rate. A suggestion
+    the desk confirms on the compare screen — never applied on its own."""
+    import json as _json
+    from datetime import datetime as _dt
+    from app import db
+    from app.models.rate_vendor import RateSourcingLineVendor
+    from app.models.mailops import LeadRawEmail
+    from app.services import rate_extract
+    p = RateSourcingLineVendor.query.filter_by(
+        id=pick_id, rate_sourcing_line_id=line_id).first()
+    if p is None:
+        abort(404)
+    if not rate_extract.is_enabled():
+        flash('The rate reader is not switched on. Key the rate from the '
+              'reply by hand.', 'error')
+        return redirect(url_for('vendors.line_compare', line_id=line_id))
+    if not p.reply_raw_id:
+        flash('No reply on file for this vendor yet — scan for replies first.',
+              'error')
+        return redirect(url_for('vendors.line_compare', line_id=line_id))
+    raw = db.session.get(LeadRawEmail, p.reply_raw_id)
+    body = rate_extract.body_text(raw) if raw is not None else ''
+    result = rate_extract.extract(body)
+    if not result:
+        flash('Could not read a rate from the reply — please key it by hand.',
+              'error')
+        return redirect(url_for('vendors.line_compare', line_id=line_id))
+    p.suggested_json = _json.dumps(result)
+    p.suggested_at = _dt.utcnow()
+    db.session.commit()
+    flash('Read the reply — check the suggested rate and confirm it.',
+          'success')
+    return redirect(url_for('vendors.line_compare', line_id=line_id))
+
+
 @bp.route('/rfq-line/<int:line_id>/compare')
 @_signed_in
 def line_compare(line_id):
@@ -684,10 +723,22 @@ def line_compare(line_id):
     currencies = {_cur(p) for p in quoted}
     mixed_currency = len(currencies) > 1
     awarded_id = next((p.id for p in picks if p.status == 'awarded'), None)
+    # A read of each vendor's reply into suggested fields, where one exists.
+    import json as _json
+    from app.services import rate_extract
+    suggestions = {}
+    for p in picks:
+        if p.suggested_json:
+            try:
+                suggestions[p.id] = _json.loads(p.suggested_json)
+            except Exception:
+                pass
     return render_template('rfq_line_compare.html', line=line,
                            picks=picks, best_ids=best_ids,
                            awarded_id=awarded_id,
                            mixed_currency=mixed_currency,
+                           suggestions=suggestions,
+                           reader_on=rate_extract.is_enabled(),
                            n_quoted=len(quoted), n_total=len(picks))
 
 

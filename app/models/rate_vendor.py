@@ -152,6 +152,15 @@ class RateSourcingLineVendor(db.Model):
     award_reason = db.Column(db.String(400))
     awarded_at = db.Column(db.DateTime)
 
+    #: The raw inbound email this vendor's reply was matched to, so the
+    #: desk (and the rate reader) can go back to the exact message.
+    reply_raw_id = db.Column(db.Integer)
+    #: A read of the vendor's free-form reply into structured fields
+    #: (rate, currency, all-in, surcharges, validity, transit, remarks)
+    #: — a SUGGESTION the desk confirms, never auto-applied. JSON text.
+    suggested_json = db.Column(db.Text)
+    suggested_at = db.Column(db.DateTime)
+
     created_by = db.Column(db.String(20))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
