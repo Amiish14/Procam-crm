@@ -114,6 +114,19 @@ def test_archive_hides_then_restore_brings_back():
     assert 'Hapag' in c.get('/vendors').get_data(as_text=True)
 
 
+def test_edit_form_does_not_prefill_the_word_none():
+    """A vendor with blank optional fields must not render value="None" in the
+    edit form — saving that stored the literal string 'None'."""
+    c = _client()
+    c.post('/vendors', data={'name': 'Blank Co'}, follow_redirects=True)
+    with flask_app.app_context():
+        from app.models.rate_vendor import RateVendor
+        vid = RateVendor.query.filter_by(name='Blank Co').first().id
+    page = c.get(f'/vendors/{vid}/edit').get_data(as_text=True)
+    assert 'value="None"' not in page
+    assert '>None</textarea>' not in page
+
+
 def test_signed_out_is_redirected():
     c = flask_app.test_client()   # no emp_code in session
     r = c.get('/vendors')

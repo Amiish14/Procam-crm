@@ -38,15 +38,15 @@
       <div class="vf-grid">
         <div class="fld wide">
           <label>Vendor name <span class="req">*</span></label>
-          <input type="text" name="name" required value="{{ vendor.name if vendor else '' }}" placeholder="e.g. Maersk Line">
+          <input type="text" name="name" required value="{{ (vendor.name or '') if vendor else '' }}" placeholder="e.g. Maersk Line">
         </div>
         <div class="fld">
           <label>Email (first line of contact)</label>
-          <input type="email" name="email" value="{{ vendor.email if vendor else '' }}" placeholder="sales@vendor.com">
+          <input type="email" name="email" value="{{ (vendor.email or '') if vendor else '' }}" placeholder="sales@vendor.com">
         </div>
         <div class="fld">
           <label>Phone (optional)</label>
-          <input type="text" name="phone" value="{{ vendor.phone if vendor else '' }}" placeholder="reveal later when needed">
+          <input type="text" name="phone" value="{{ (vendor.phone or '') if vendor else '' }}" placeholder="reveal later when needed">
         </div>
         <div class="fld">
           <label>Category</label>
@@ -59,23 +59,23 @@
         </div>
         <div class="fld">
           <label>Country</label>
-          <input type="text" name="country" value="{{ vendor.country if vendor else '' }}" placeholder="e.g. Denmark">
+          <input type="text" name="country" value="{{ (vendor.country or '') if vendor else '' }}" placeholder="e.g. Denmark">
         </div>
         <div class="fld">
           <label>Services / modes</label>
-          <input type="text" name="services" value="{{ vendor.services if vendor else '' }}" placeholder="e.g. Ocean FCL, LCL, breakbulk">
+          <input type="text" name="services" value="{{ (vendor.services or '') if vendor else '' }}" placeholder="e.g. Ocean FCL, LCL, breakbulk">
         </div>
         <div class="fld">
           <label>Trade lanes / regions</label>
-          <input type="text" name="lanes" value="{{ vendor.lanes if vendor else '' }}" placeholder="e.g. India–Europe, India–US East">
+          <input type="text" name="lanes" value="{{ (vendor.lanes or '') if vendor else '' }}" placeholder="e.g. India–Europe, India–US East">
         </div>
         <div class="fld wide">
           <label>Website</label>
-          <input type="text" name="website" value="{{ vendor.website if vendor else '' }}" placeholder="https://…">
+          <input type="text" name="website" value="{{ (vendor.website or '') if vendor else '' }}" placeholder="https://…">
         </div>
         <div class="fld wide">
           <label>Relationship &amp; past business</label>
-          <textarea name="relationship_notes" rows="3" placeholder="What we have moved with them, rate history, who we deal with…">{{ vendor.relationship_notes if vendor else '' }}</textarea>
+          <textarea name="relationship_notes" rows="3" placeholder="What we have moved with them, rate history, who we deal with…">{{ (vendor.relationship_notes or '') if vendor else '' }}</textarea>
         </div>
       </div>
       <div class="vf-actions">
