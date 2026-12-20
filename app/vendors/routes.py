@@ -636,7 +636,10 @@ def line_vendor_award(line_id, pick_id):
 def line_replies_scan(line_id):
     """Match recent inbound mail to this line's vendors and flag replies."""
     from app.services import rate_reply
-    n = rate_reply.scan_line(line_id)
+    # Go to the leads@ mailbox directly (recovers replies the webhook skipped
+    # or never delivered), then also check the stored inbound as a fallback.
+    fetched, note = rate_reply.fetch_from_mailbox(line_id)
+    n = fetched + rate_reply.scan_line(line_id)
     if n:
         flash(f'{n} new vendor repl{"y" if n == 1 else "ies"} matched — '
               f'read each and key the rate.', 'success')
@@ -651,9 +654,12 @@ def line_replies_scan(line_id):
             'being scanned, the reply has not reached the ingested mailbox yet '
             '(or came from a different address); if the total is 0 or the '
             'newest is old, the inbound mailbox pull is not bringing mail in.'
+            '{note}'
             .format(total=d['recent_total'], newest=newest,
                     fv=d['from_vendor'], wr=d['with_ref'],
-                    ref=d['ref'] or '—'),
+                    ref=d['ref'] or '—',
+                    note=(' Mailbox fetch: ' + note) if note else
+                         ' Mailbox fetch ran but found no matching reply.'),
             'error')
     return redirect(url_for('vendors.line_compare', line_id=line_id))
 

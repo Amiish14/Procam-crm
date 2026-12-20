@@ -10,7 +10,7 @@ It reads the inbound emails the CRM already captures (LeadRawEmail); it does
 not touch the lead-classifier pipeline.
 """
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 
 def ref_for_line(line):
@@ -126,6 +126,12 @@ def capture_from_message(msg):
             continue
         if not _subject_has_ref(subject, ref_for_line(line)):
             continue
+        # Don't re-capture the same reply on a repeat scan — that would wipe
+        # a rate the desk already keyed or a suggestion already read.
+        if (p.reply_received_at is not None
+                and _norm(p.reply_from) == sender
+                and (p.reply_subject or '') == subject[:500]):
+            continue
         p.reply_received_at = datetime.utcnow()
         p.reply_subject = subject[:500]
         p.reply_from = sender[:320]
@@ -138,6 +144,35 @@ def capture_from_message(msg):
     if n:
         db.session.commit()
     return n
+
+
+def fetch_from_mailbox(line_id=None, *, hours=120):
+    """Go to the leads@ mailbox via Graph and capture vendor rate replies
+    directly — independent of the webhook, so a reply the webhook skipped or
+    never delivered is still recovered. Returns (captured, note). Guarded: if
+    Graph is not available here (no client/key), returns (0, reason) rather
+    than raising, and the caller falls back to the stored inbound."""
+    try:
+        from email_ingest.graph_client import GraphClient
+        from email_ingest import service as mail_service
+    except Exception as exc:                                   # noqa: BLE001
+        return 0, 'mailbox fetch unavailable (%s)' % exc.__class__.__name__
+    try:
+        mailbox = mail_service.crm_inbox_email()
+        if not mailbox:
+            return 0, 'no mailbox configured'
+        since = datetime.now(timezone.utc) - timedelta(hours=hours)
+        graph = GraphClient()
+        n = 0
+        for msg in graph.list_messages(mailbox=mailbox, since_utc=since,
+                                       top=100):
+            try:
+                n += capture_from_message(msg)
+            except Exception:                                  # noqa: BLE001
+                continue
+        return n, None
+    except Exception as exc:                                   # noqa: BLE001
+        return 0, 'mailbox fetch failed (%s)' % exc.__class__.__name__
 
 
 def diagnose(line_id, *, lookback_days=30):
