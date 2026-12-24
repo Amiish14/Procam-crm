@@ -3674,7 +3674,7 @@ async function openLd(id){
       +'style="color:inherit;text-decoration:underline">Why?</a>';
     host.insertBefore(box, g('ldSub'));
   })();
-  const _ldmeta=(l.project?l.project+' · ':'')+[l.state,l.industry].filter(Boolean).join(' · ');
+  const _ldmeta=[l.project, l.state, l.industry].filter(Boolean).join(' · ');
   g('ldSub').textContent='Lead #'+l.id+(_ldmeta?'  ·  '+_ldmeta:'');
   const isAdmin=ME.role==='admin';
   /* The lead's own owner, always, even when EMPS does not contain
